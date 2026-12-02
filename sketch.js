@@ -54,33 +54,104 @@ function build() {
       if (seen.has(key)) continue;
       seen.add(key);
       const a = abstraction((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
-      paths.push({ layer: a < 0.5 ? 1 : 2, pts: [p, q] });   // two pens by zone
+      if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 2) continue;
+      // drop walls that collapsed to a point
+        const corner = hash(p[0] * 0.13 + p[1] * 0.71) < 0.5 ? [q[0], p[1]] : [p[0], q[1]];
+        const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+        const mid = [mx + (corner[0] - mx) * a, my + (corner[1] - my) * a];
+        paths.push({ layer: a < 0.5 ? 1 : 2, pts: [p, mid, q] });
     }
+
   }
   return paths;
 }
 
-function draw(paths) {
-  ctx.fillStyle = '#efe6d2'; ctx.fillRect(0, 0, W, H);       // cream paper
-  ctx.lineWidth = 3; ctx.lineCap = 'round';
-  for (const p of paths) {
-    ctx.strokeStyle = LAYERS[p.layer];
-    ctx.beginPath(); ctx.moveTo(...p.pts[0]); ctx.lineTo(...p.pts[1]); ctx.stroke();
+function clipSeg(a, b, x0, y0, x1, y1) {
+  let t0 = 0, t1 = 1;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const P = [-dx, dx, -dy, dy];
+  const Q = [a[0] - x0, x1 - a[0], a[1] - y0, y1 - a[1]];
+  for (let i = 0; i < 4; i++) {
+    if (P[i] === 0) { if (Q[i] < 0) return null; }
+    else {
+      const t = Q[i] / P[i];
+      if (P[i] < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
+      else { if (t < t0) return null; if (t < t1) t1 = t; }
+    }
   }
+  return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
 }
 
-// A3 is 297 x 420 mm, a different shape from 9:16. So the plot is a window
-// into the system, not a scaled copy. yOff picks which slice you curate.
+// Join segments that touch end to end into long strokes
+function mergeSegs(segs) {
+  const key = p => p[0].toFixed(2) + ',' + p[1].toFixed(2);
+  const ends = new Map();                        // endpoint -> which segments touch it
+  segs.forEach((sg, i) => sg.forEach(p => {
+    const k = key(p);
+    if (!ends.has(k)) ends.set(k, []);
+    ends.get(k).push(i);
+  }));
+  const used = new Array(segs.length).fill(false);
+  const out = [];
+  const next = p => {                            // find an unused segment at p, return its far end
+    for (const i of ends.get(key(p)) || []) {
+      if (used[i]) continue;
+      used[i] = true;
+      const [a, b] = segs[i];
+      return key(a) === key(p) ? b : a;
+    }
+    return null;
+  };
+  for (let i = 0; i < segs.length; i++) {
+    if (used[i]) continue;
+    used[i] = true;
+    const line = [segs[i][0], segs[i][1]];
+    let n;
+    while ((n = next(line[line.length - 1]))) line.push(n);   // grow forward
+    while ((n = next(line[0]))) line.unshift(n);              // grow backward
+    out.push(line);
+  }
+  return out;
+}
+
+// Order strokes so the pen travels the least between them
+function sortLines(lines) {
+  const out = []; let pos = [0, 0]; const rest = lines.slice();
+  while (rest.length) {
+    let best = 0, bestD = Infinity, flip = false;
+    rest.forEach((ln, i) => {
+      const d0 = Math.hypot(ln[0][0] - pos[0], ln[0][1] - pos[1]);
+      const d1 = Math.hypot(ln.at(-1)[0] - pos[0], ln.at(-1)[1] - pos[1]);
+      if (d0 < bestD) { bestD = d0; best = i; flip = false; }
+      if (d1 < bestD) { bestD = d1; best = i; flip = true; }
+    });
+    const ln = rest.splice(best, 1)[0];
+    if (flip) ln.reverse();                       // start from the nearer end
+    out.push(ln); pos = ln[ln.length - 1];
+  }
+  return out;
+}
+
 function exportSVG(paths, yOff = 400) {
-  const s = 297 / W, hPx = W * 420 / 297;
+  const s = 297 / W, M = 12;                      // px to mm, and margin in mm
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="297mm" height="420mm" viewBox="0 0 297 420">`;
   for (const L of [1, 2]) {
-    svg += `<g id="pen${L}" inkscape:groupmode="layer" inkscape:label="pen${L}" fill="none" stroke="${LAYERS[L]}" stroke-width="0.4" stroke-linecap="round">`;
+    // 1. polylines become segments in mm, cut to the margin box
+    const segs = [];
     for (const p of paths) {
       if (p.layer !== L) continue;
-      if (!p.pts.every(([, y]) => y >= yOff && y <= yOff + hPx)) continue;  // outside the window
-      const [a, b] = p.pts;
-      svg += `<path d="M${(a[0] * s).toFixed(2)} ${((a[1] - yOff) * s).toFixed(2)} L${(b[0] * s).toFixed(2)} ${((b[1] - yOff) * s).toFixed(2)}"/>`;
+      const mm = p.pts.map(([x, y]) => [x * s, (y - yOff) * s]);
+      for (let k = 0; k < mm.length - 1; k++) {
+        const c = clipSeg(mm[k], mm[k + 1], M, M, 297 - M, 420 - M);
+        if (c && Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]) > 0.05) segs.push(c);
+      }
+    }
+    // 2. join into long strokes, then order them for the pen
+    const lines = sortLines(mergeSegs(segs));
+    svg += `<g id="pen${L}" inkscape:groupmode="layer" inkscape:label="pen${L}" fill="none" stroke="${LAYERS[L]}" stroke-width="0.4" stroke-linecap="round">`;
+    for (const line of lines) {
+      const d = line.map(([x, y], k) => `${k ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ');
+      svg += `<path d="${d}"/>`;
     }
     svg += `</g>`;
   }
@@ -93,4 +164,4 @@ function exportSVG(paths, yOff = 400) {
 
 const paths = build();
 draw(paths);
-document.getElementById('save').onclick = () => exportSVG(paths);
+document.getElementById('save').onclick = () => exportSVG(paths);rtSVG(paths);
