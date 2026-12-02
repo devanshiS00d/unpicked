@@ -1,0 +1,3 @@
+body { margin: 0; background: #1a0f0f; }
+canvas { height: 100vh; width: auto; display: block; margin: 0 auto; }
+button { position: fixed; top: 12px; left: 12px; }
