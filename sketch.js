@@ -38,6 +38,23 @@ function warp(x, y) {
   return [x + (gx - x) * a, y + (gy - y) * a];
 }
 
+function draw(paths) {
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  for (const layer of [1, 2]) {
+    ctx.beginPath();
+    ctx.strokeStyle = LAYERS[layer];
+    for (const path of paths) {
+      if (path.layer !== layer) continue;
+      ctx.moveTo(path.pts[0][0], path.pts[0][1]);
+      for (let i = 1; i < path.pts.length; i++) {
+        ctx.lineTo(path.pts[i][0], path.pts[i][1]);
+      }
+    }
+    ctx.stroke();
+  }
+}
+
 // Build every line as data first. Screen and SVG both draw from this list.
 function build() {
   const sites = [];
@@ -164,4 +181,4 @@ function exportSVG(paths, yOff = 400) {
 
 const paths = build();
 draw(paths);
-document.getElementById('save').onclick = () => exportSVG(paths);rtSVG(paths);
+document.getElementById('save').onclick = () => exportSVG(paths);
