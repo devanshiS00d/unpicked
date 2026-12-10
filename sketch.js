@@ -709,7 +709,7 @@ function bitmapBlocks(word) {
   return out;
 }
 const TITLE = bitmapBlocks('unpicked');
-const TB = 30, TX = FRAME.x0, TY = 3455;      // block size and top-left of the title, in px
+const TB = 34, TX = FRAME.x0, TY = 3460;      // block size and top-left of the title, in px
 function drawTitle() {
   const beat = Math.floor(T / 2.5);
   ctx.fillStyle = TITLE_INK;
@@ -782,12 +782,13 @@ function drawType(nNuclei) {
   small(tag, FRAME.x1 - 14, f - 18, 'right', 22, LAYERS[3]);
 
   // footer: subtitle, bitmap title, readout
-  small('living tissue, consumed by a neural network and rewoven as data', FRAME.x0, 3405, 'left', 32, ink);
+  small('living tissue, consumed by a neural network and rewoven as data', FRAME.x0, 3395, 'left', 30, ink);
   drawTitle();
   const scanRow = String(Math.floor(T * 2) % FR).padStart(3, '0');
-  small(`${nNuclei} nuclei  /  ${THREADS.length} threads  /  kernels edge-v, edge-h, blob`, FRAME.x1, 3480, 'right');
-  small(`scan ${scanRow} of ${FR}  /  t+${clock(T)}  /  v${variant}`, FRAME.x1, 3518, 'right');
-  small('generative system, html canvas, 2026', FRAME.x1, 3700, 'right');
+  small(`${nNuclei} nuclei  /  ${THREADS.length} threads`, FRAME.x1, 3480, 'right', 24);
+  small('kernels edge-v / edge-h / blob', FRAME.x1, 3518, 'right', 24);
+  small(`scan ${scanRow} of ${FR}  /  t+${clock(T)}  /  v${variant}`, FRAME.x1, 3556, 'right', 24);
+  small('generative system, html canvas, 2026', FRAME.x1, 3788, 'right', 22);
 }
 
 // AI-assisted (Claude, Dec 9 2026): the A3 window, shown while curating
