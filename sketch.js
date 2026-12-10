@@ -26,7 +26,8 @@ const ctx = document.getElementById('c').getContext('2d');
 
 // AI-assisted (Claude, Dec 9 2026): settings for motion, slides and export
 const LASTNAME = 'LastName';                 // used in exported file names: change before submitting
-const FPS = 24;                              // screen frame rate (slow on purpose, and kind to the GPU)
+const FPS = 12;                              // slow motion stays smooth while halving full-canvas work
+const IMAGE_FPS = 4;                         // masks change slowly; reuse them between updates
 const SLIDE_SECONDS = 180;                   // with several slides, each one is shown this long
 const PAPER = '#efe6d2';                     // cream paper
 // Mood board palette: the mosaic stage snaps the slide's colours to these
@@ -100,10 +101,11 @@ let slide = null, slideIndex = -1;
 function setSlide(i) {
   slideIndex = i;
   slide = SLIDES[i];
+  lastImageT = -Infinity;
   if (!slide.maps) slide.maps = featureMaps(slide);   // nuclei-only maps until the image loads
   if (slide.src && !slide.img) {
     const img = new Image();
-    img.onload = () => { slide.img = img; prepareImage(slide); };
+    img.onload = () => { slide.img = img; prepareImage(slide); lastImageT = -Infinity; };
     img.src = slide.src;
   }
 }
@@ -204,7 +206,7 @@ function liveSites() {
 // number h for the wall, so the same wall always makes the same choice.
 // Returns true if the wall was handled here and should not be drawn normally.
 // (Dec 9: h and id now come from the wall's two cells, so moving walls don't flicker.)
-function fray(p, q, a, layer, paths, h, id) {
+function fray(p, q, a, layer, paths, h, id, t) {
   const bump = 4 * a * (1 - a);                // 0 at the ends of the transition, 1 in the middle
   if (h < 0.30 * bump) return true;            // wall is unpicked entirely
   if (h < 0.50 * bump) {                       // wall breaks into two dashes
@@ -217,7 +219,7 @@ function fray(p, q, a, layer, paths, h, id) {
     const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1;
     const reach = 60 + 160 * hash(id * 0.53 + 1.1);
     const ux = dx / len, uy = dy / len;
-    const sway = Math.sin(3 * 2 * Math.PI * t / PERIOD + 6.28 * h) * reach * 0.12;   // threads sway, 3 swings per loop
+    const sway = Math.sin(3 * 2 * Math.PI * t / SLIDE_SECONDS + 6.28 * h) * reach * 0.12;   // threads sway, 3 swings per loop
     paths.push({ layer, pts: [
       q,
       [q[0] + ux * reach * 0.5 + sway * 0.5, q[1] + uy * reach * 0.5 + reach * 0.1],
@@ -274,7 +276,7 @@ function chaikin(pts, times) {                 // round the corners of a closed 
   }
   return pts;
 }
-const RINGS = [0.99, 0.965, 0.935, 0.9, 0.86, 0.81, 0.75, 0.68];
+const RINGS = [0.99, 0.95, 0.89, 0.81, 0.71];
 function addMembranes(vor, sites, paths) {
   for (let i = 0; i < sites.length; i++) {
     const [sx, sy] = sites[i];
@@ -412,16 +414,17 @@ function bandRows() {
     return Array.from({ length: FC }, (_, x) => m[y * FC + x] === 1);
   }));
 }
+const BAND_TURNS = [5, 3, 1];
 function addBand(paths) {
   const groups = bandRows();
   const x0 = FRAME.x0 + 40, x1 = FRAME.x1 - 40, gap = 18;  // gap separates the layers
   const nRows = groups.reduce((n, g) => n + g.length, 0);
   const rowH = (BAND_Y1 - BAND_Y0 - gap * (groups.length - 1)) / nRows;
   let y = BAND_Y0;
-  BAND_GROUPS.forEach((rows, g) => {
+  groups.forEach((rows, g) => {
     for (const row0 of rows) {
       const n = row0.length;
-      const k = Math.floor(t * n * BAND_TURNS[g] / PERIOD) % n;          // columns scrolled so far
+      const k = Math.floor(T * n * BAND_TURNS[g] / SLIDE_SECONDS) % n;          // columns scrolled so far
       const row = row0.slice(k) + row0.slice(0, k);
       const cw = (x1 - x0) / n;
       let c = 0;
@@ -470,7 +473,7 @@ function build() {
       const a = abstraction((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
       if (a < 0.35) continue;                  // organic walls are drawn as membranes instead (Dec 10)
       const layer = a < 0.5 ? 1 : 2;
-      if (fray(p, q, a, layer, paths, h, id)) continue;
+      if (fray(p, q, a, layer, paths, h, id, T)) continue;
       // Elbow: at a=0 the middle point sits on the straight line, at a=1 on the corner
       const corner = hash(id * 0.71 + 3.3) < 0.5 ? [q[0], p[1]] : [p[0], q[1]];
       const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
@@ -501,6 +504,7 @@ const MW = 216, MH = 384;                      // photo mask: 10 px cells
 const photoMask = document.createElement('canvas'); photoMask.width = MW; photoMask.height = MH;
 const GC = W / GRID, GR = H / GRID;            // mosaic mask: one pixel per grid cell
 const mosaicMask = document.createElement('canvas'); mosaicMask.width = GC; mosaicMask.height = GR;
+let lastImageT = -Infinity;
 
 function paintMask(canvas, cols, rows, alphaAt) {
   const c = canvas.getContext('2d'), im = c.createImageData(cols, rows);
@@ -525,6 +529,8 @@ function layerThrough(src, mask, smooth, alpha) {
 }
 function drawImages() {
   if (!slide.img) return;
+  if (T - lastImageT < 1 / IMAGE_FPS) return;
+  lastImageT = T;
   const sy = H / MH, sx = W / MW;
   paintMask(photoMask, MW, MH, (x, y) => {
     const Y = (y + 0.5) * sy;
@@ -548,7 +554,7 @@ function drawLines(paths) {
   ctx.lineJoin = 'round';
   for (const layer of [1, 2, 3]) {           // one pen colour at a time
     ctx.beginPath();
-    ctx.lineWidth = layer === 3 ? 3.5 : 2;     // fine lines; the data band slightly heavier
+    ctx.lineWidth = layer === 3 ? 3.5 : 2.6;   // stronger contours remain crisp at signage distance
     ctx.strokeStyle = LAYERS[layer];
     for (const path of paths) {
       if (path.layer !== layer) continue;
