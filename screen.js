@@ -183,7 +183,7 @@ function drawScreen(now) {
 // Bitmap title at any position and block size (blocks occasionally unpicked to outlines)
 function drawTitleAt(x0, y0, b) {
   const beat = Math.floor(T / 2.5);
-  ctx.fillStyle = LAYERS[1]; ctx.strokeStyle = LAYERS[1]; ctx.lineWidth = 3;
+  ctx.fillStyle = TITLE_INK; ctx.strokeStyle = TITLE_INK; ctx.lineWidth = 3;
   TITLE.forEach(([c, r], i) => {
     ctx.beginPath();
     ctx.roundRect(x0 + c * b + b * 0.07, y0 + r * b + b * 0.07, b * 0.86, b * 0.86, b * 0.16);

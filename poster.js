@@ -133,7 +133,6 @@ function buildPoster() {
   });
   const R = P_W - PX0, footY = PY0 + 3 * PANEL + 2 * (GAP + 6) + 14;
   t += `<path d="M${PX0} ${footY}H${R}"/>`;
-  t += `<path d="${titlePaths(PX0, footY + 12, 3.6)}"/>`;
   t += `<path d="${text('what a machine keeps', R, footY + 20, 6.2, 500, 'right')}"/>`;
   t += `<path d="${text('when it reads a living thing', R, footY + 28.5, 6.2, 500, 'right')}"/>`;
   const info = [
@@ -143,6 +142,7 @@ function buildPoster() {
   ];
   info.forEach((line, i) => { t += `<path d="${text(line, R, footY + 48 + i * 5.2, 3.2, 400, 'right')}"/>`; });
   svg += layer('11 type', TYPE_INK, t, PEN_MM);
+  svg += layer('12 title', TITLE_INK, `<path d="${titlePaths(PX0, footY + 12, 3.6)}"/>`, PEN_MM);   // black title, its own pen
   return svg + '</svg>';
 }
 
