@@ -1,0 +1,84 @@
+# Unpicked
+
+Living tissue, consumed by a neural network and rewoven as data.
+
+A generative signage piece for a vertical 4K screen (2160 × 3840) with an A3 pen-plotter output from the same system. It's built in plain HTML, Canvas and JavaScript and runs from a local file, with no server or build step.
+
+## Concept
+
+Neural networks are trying to turn life into statistics. This piece follows a real microscope slide of human tissue as it is read by a network. At the top it's alive: the slide's real cells, breathing slightly. Moving down, it's unpicked into a colour mosaic, its cell walls fray and drop loose threads, then everything is rewoven onto a grid, with nuclei turned into cross-stitches. At the bottom there's only data: rows of feature maps from convolution kernels run over the same slide.
+
+The poster reads top to bottom like Georg Nees's *Schotter* (1968), but each step adds abstraction instead of randomness. The stitch vocabulary comes from Amir Zolfaqari's grid works, the idea of by-products from Olah et al., *Feature Visualization* (Distill, 2017), and the final band from Ryoji Ikeda's *test pattern*.
+
+| Stage | What happens | Pen |
+|---|---|---|
+| 01 tissue | the real slide, Voronoi cell walls around its detected nuclei, hatched nuclei | 1 oxblood, 2 plum |
+| 02 unpicked | slide breaks into palette squares; walls vanish, dash or droop | 1 oxblood |
+| 03 rewoven | walls snap to a 60 px grid with elbow routing; nuclei become X stitches | 2 plum |
+| threads | ~30 nuclei send a thread down to the band column that reads their part of the slide: a wobbling fibre in the tissue, then a circuit trace on the grid (45° jogs, vias, pads). On screen a pulse travels down each one. | 3 mustard |
+| 04 data | 3 kernels × 10 channels; a stroke marks a channel firing | 3 mustard |
+
+## Run it
+
+Open `index.html` in Chrome (double-click it), make it full screen on the 4K display, and turn on hardware acceleration. Moving the mouse shows the controls, which hide again after 3 seconds.
+
+| Key | Action |
+|---|---|
+| S | export the current moment as an A3 SVG |
+| P | save the current frame as a PNG |
+| Space | pause / play |
+| R | new variant |
+| N | next slide |
+| ↑ / ↓ | move the A3 window (dashed box) |
+
+URL options for curating: `index.html?t=120&variant=3&paused`.
+
+**Motion:** the front between tissue and grid drifts on two slow sine waves (97 s and 41 s), and the fray noise scrolls sideways. The piece never exactly repeats but always stays in the same range, so it's safe to run for hours. With several slides, each one shows for 3 minutes and then fades through the paper colour to the next.
+
+## Adding tissue slides
+
+```
+python -m venv .venv && source .venv/bin/activate
+pip install numpy pillow scikit-image
+python nuclei.py data/raw/root_tip.png data/raw/stem_section.jpg
+```
+
+This writes `data/tissue.js` (each slide's image, name and nuclei) and check images in `data/preview/`. `data/raw/` is git-ignored, so keep your originals there. Use slides at least ~1500 px wide, because the screen is 4K. `python nuclei.py --demo` rebuilds the demo slide.
+
+## A3 poster: nine stages (poster.html)
+
+Open `poster.html` (double-click it). It runs the same system nine times with the abstraction field frozen at one value per panel: 01 cells, 02 membranes, 03 first read, 04 unpicking, 05 stitched, 06 snapping, 07 sewn, 08 rewoven, 09 data. Each panel has its own ink, running from blood reds through ochre to machine blues. The bitmap title and tagline sit underneath; all type is outlined DM Sans, so the whole sheet plots. Click **download A3 svg**.
+
+Layers: `grid` (faint reference grid and panel outlines), `stage1` … `stage9` (one pen each), `type`. Variations: `poster.html?slide=1` (stem section), `&variant=3`, `&x=580&y=700&size=1000` (the window into the slide, in px).
+
+## A3 plot workflow (single frame from the screen)
+
+1. Pause on a moment you like, move the dashed A3 window with ↑ / ↓, and press **S**.
+2. Open the SVG in Inkscape. It has layers `pen1` (oxblood), `pen2` (plum) and `pen3` (mustard). Strokes are merged and ordered to cut pen travel, and everything is clipped to a 12 mm margin.
+3. The bitmap title is already on its own `type` layer: outlined blocks hatched at pen spacing, so they plot solid. For any other text (the subtitle, your name), use single-line text (Extensions → Text → Hershey Text) on its own layer, then save as plain SVG.
+
+The screen uses the slide image, colour and motion. The plot is line-only: a frozen frame of the same system, cut through an A3 window.
+
+## Type
+
+The layout is set like a scientific figure: a thin frame around the system, a small header (`fig. 01 / root tip`), a ruler and stage labels up the left margin, and an ochre hairline that marks the front with its live position.
+
+
+All text is lowercase DM Sans, to match the mood board. The title `unpicked` is a bitmap face I drew on a grid of blocks (see `GLYPHS` in `sketch.js`), after the pixel "g" on the mood board. Every few seconds a few of its blocks are unpicked to outlines. DM Sans is embedded in `fonts/dm-sans.js` because Chrome won't load a font file from a page opened from disk.
+
+## Files
+
+- `index.html`, `style.css`, `sketch.js`: the piece (screen and SVG export)
+- `nuclei.py`: slide prep (nuclei detection and image packing)
+- `data/tissue.js`: generated slide data
+- `poster.html`, `poster.js`: the nine-stage A3 poster
+- `fonts/dm-sans-ttf.js`: DM Sans as TrueType, for text outlines in the poster
+- `libs/opentype.min.js`: text to outlines (opentype.js 2.0.1, MIT)
+- `fonts/dm-sans.js`: DM Sans 400/500 (SIL Open Font License, `fonts/DM-Sans-OFL.txt`)
+- `libs/d3-delaunay.min.js`: Voronoi (d3-delaunay v6, ISC license)
+
+## Credits
+
+- Slides: plant root tip (longitudinal section) and stem cross-section, stained micrographs I chose for the piece. *Add their sources here before submitting.*
+- `python nuclei.py --demo` slide: colonic glands, IHC with hematoxylin. Center for Microscopy and Molecular Imaging (CMMI), via scikit-image; "no known copyright restrictions".
+- AI-assisted code is marked in the source with `AI-assisted (Claude, <date>)` or `adapted from Claude`.
