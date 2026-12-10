@@ -1,3 +1,7 @@
-body { margin: 0; background: #1a0f0f; }
+body { margin: 0; background: #1a0f0f; overflow: hidden; cursor: none; }
 canvas { height: 100vh; width: auto; display: block; margin: 0 auto; }
-button { position: fixed; top: 12px; left: 12px; }
+/* Controls only show while the mouse is moving (see showUI in sketch.js) */
+#ui { position: fixed; top: 12px; left: 12px; display: none; font: 13px/1.4 Menlo, monospace; color: #efe6d2; }
+#ui p { margin: 6px 0 0; }
+body.ui { cursor: default; }
+body.ui #ui { display: block; }
