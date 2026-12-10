@@ -24,15 +24,14 @@ Open `index.html` in Chrome (double-click it) and make it full screen on the 4K 
 
 | File | What it is |
 |---|---|
-| `index.html` | **the signage**: the specimen, the nine stages of the machine reading it, the title and tagline |
-| `poster.html` | the A3 sheet: the same nine stages as a plot-ready SVG (button top-left) |
-| `flow.html` | a variation: one continuous image, tissue at the top dissolving into data at the bottom (`?photo` shows the slide photo and colour mosaic under it) |
+| `index.html` | **the signage**: the nine stages full screen, one at a time, a filter passing between them |
+| `poster.html` | the A3 sheet: all nine stages as a plot-ready SVG (button top-left) |
+| `grid.html` | a variation: the nine stages side by side, with the specimen above |
+| `flow.html` | a variation: one continuous image, tissue at the top to data at the bottom |
 
-**Signage layout (top to bottom):** the slide drawn in line at stage 1 (its real nuclei, lattice cells) with the reading window marked; a 3 × 3 grid of the nine stages (cells, membranes, first read, unpicking, stitched, snapping, sewn, rewoven, data), each in its own ink from blood red to machine blue; then the bitmap title and tagline.
+**How the signage moves.** Each stage holds as a still, drawn like its poster panel (5 s). Then a **filter** passes over it (7 s), alternately top to bottom and left to right. What it has passed becomes the next stage and what is ahead stays the current one, along a ragged, drifting edge (2D noise), so the tissue is consumed in patches rather than wiped. At the filter, lines are caught and dragged along like pulled thread, and loose threads trail behind it in the new stage's ink. The tissue is woven together (cells → lattice → stitches → grid) and then unwoven into data. After stage 9 one more pass regrows fresh tissue with a new variant, and every second cycle the slide changes. About 108 s per cycle, and it never exactly repeats. Every frame is computed from the rules; nothing is a saved image.
 
-**Motion, built to run for hours:** a reading pulse moves through the stages in order (2.4 s each), with a scan line crossing the window on the slide in step. Every 1.4 s one panel re-grows from the current moment and fades in, so the cells keep breathing. There's a new variant every 6 minutes and a new slide every 3. Each panel is drawn once and reused, so it stays smooth.
-
-Move the mouse to see the keys: **S** A3 poster SVG of the current state, **P** PNG frame, **Space** pause, **R** new variant, **N** next slide.
+Move the mouse to see the keys: **S** A3 SVG of this frame (plot-ready, one layer per ink), **P** PNG, **Space** pause, **R** new variant, **N** next slide. URL: `?t=40` jumps to a moment, `&paused`, `&variant=3`, `&slide=1`.
 
 ## Adding tissue slides
 
@@ -77,7 +76,8 @@ All text is lowercase DM Sans, to match the mood board. The title `unpicked` is 
 
 ## Files
 
-- `index.html`, `screen.js`: the signage
+- `index.html`, `live.js`: the signage
+- `grid.html`, `screen.js`: the nine-panel variation
 - `stages.js`: the nine stages, shared by screen and poster
 - `sketch.js`: the generative system (cells, fray, membranes, stitches, threads, kernels); `flow.html` runs it as one continuous image
 - `style.css`

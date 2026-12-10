@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Unpicked — nine stages (grid variation)</title>
+  <link rel="stylesheet" href="style.css">
+  <script>window.POSTER_MODE = true;   // screen.js drives the system (see sketch.js)</script>
+  <script src="libs/d3-delaunay.min.js"></script>
+  <script src="libs/opentype.min.js"></script>
+  <script src="fonts/dm-sans.js"></script>
+  <script src="fonts/dm-sans-ttf.js"></script>
+  <!-- Tissue slides made by nuclei.py -->
+  <script src="data/tissue.js" onerror="this.remove()"></script>
+  <script src="stages.js"></script>
+</head>
+<body>
+  <canvas id="c" width="2160" height="3840"></canvas>
+  <div id="ui">
+    <p>s  a3 poster svg  ·  p  png frame  ·  space  pause  ·  r  new variant  ·  n  next slide</p>
+    <p>flow.html  =  the continuous version  ·  poster.html  =  the a3 sheet</p>
+  </div>
+  <script src="sketch.js"></script>
+  <script src="poster.js"></script>
+  <script src="screen.js"></script>
+</body>
+</html>

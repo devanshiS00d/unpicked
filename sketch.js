@@ -30,6 +30,7 @@ const FPS = 12;                              // slow motion stays smooth while h
 const IMAGE_FPS = 4;                         // masks change slowly; reuse them between updates
 const SLIDE_SECONDS = 180;                   // with several slides, each one is shown this long
 const PAPER = '#efe6d2';                     // cream paper
+const TITLE_INK = '#111111';                 // the bitmap title is black on every version (Dec 10)
 // Mood board palette: the mosaic stage snaps the slide's colours to these
 const PALETTE = ['#efe6d2', '#d9c6a0', '#c99a2e', '#b8b23a', '#6b6a4a', '#8a5a7e', '#7a4a8c', '#6b1f2a', '#3b2620'];
 
@@ -66,8 +67,11 @@ function frontY(t) {
 // where the change happens, which makes the frayed boundary.
 // AI-assisted (Claude, Dec 10 2026): poster.html freezes the whole field at one stage
 let A_FIXED = null;
+// AI-assisted (Claude, Dec 10 2026): index.html (live.js) supplies its own moving field
+let A_FIELD = null;
 function abstraction(x, y) {
   if (A_FIXED !== null) return A_FIXED;
+  if (A_FIELD) return A_FIELD(x, y);
   const drift = T * 0.05 + variant * 31.7;
   const fray = (noise1(x * 0.004 + drift) - 0.5) * 500 + (noise1(x * 0.02 - drift * 2) - 0.5) * 120;
   const c = frontY(T) + fray;
@@ -708,8 +712,8 @@ const TITLE = bitmapBlocks('unpicked');
 const TB = 30, TX = FRAME.x0, TY = 3455;      // block size and top-left of the title, in px
 function drawTitle() {
   const beat = Math.floor(T / 2.5);
-  ctx.fillStyle = LAYERS[1];
-  ctx.strokeStyle = LAYERS[1];
+  ctx.fillStyle = TITLE_INK;
+  ctx.strokeStyle = TITLE_INK;
   ctx.lineWidth = 4;
   TITLE.forEach(([c, r], i) => {
     const x = TX + c * TB + TB * 0.07, y = TY + r * TB + TB * 0.07, s = TB * 0.86;
