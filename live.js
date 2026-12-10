@@ -23,7 +23,7 @@
 const FX = 120, FY = 200, FW = 1920, FH = 2960;      // the big frame on the screen
 const REG = { x: 480, y: 450, w: 1200, h: 1850 };    // the part of the slide it shows (system px)
 const SC = FW / REG.w;                               // screen px per system px
-const HOLD = 5, PASS = 7;                            // seconds a still holds, seconds a filter pass takes
+const HOLD = 5, PASS = 12;                           // seconds a still holds, seconds a filter pass takes (slow, so the change can be watched)
 const STEP_T = HOLD + PASS;
 const FPS_LIVE = 15;
 const INKS = STAGES.map(s => s.ink);
@@ -56,7 +56,9 @@ function updateState() {
   S.step = step;
   S.from = step % 9;
   S.to = (step + 1) % 9;
-  S.pass = u < HOLD ? 0 : ease((u - HOLD) / PASS);   // 0 = holding the still, 0..1 = filter passing
+  // 0 = holding the still, 0..1 = filter passing: an even pace with only soft starts and stops
+  const v = u < HOLD ? 0 : (u - HOLD) / PASS;
+  S.pass = u < HOLD ? 0 : 0.3 * ease(v) + 0.7 * v;
   S.vertical = step % 2 === 1;                       // alternate: horizontal bar, then vertical bar
 }
 
@@ -240,8 +242,12 @@ function drawLive(byInk) {
   drawTitleAt(bx + pad, ty + 86, 24);
   txt('what a machine keeps', bx + bw - pad, ty + 140, 50, 500, TYPE_INK, 'right');
   txt('when it reads a living thing', bx + bw - pad, ty + 204, 50, 500, TYPE_INK, 'right');
-  txt(`${slide.name}  ·  ${slide.base.length} nuclei  ·  voronoi cells, lattice membranes, convolution kernels, stitched grid  ·  v${variant}`,
-      bx + bw - pad, ty + 262, 22, 400, muted, 'right');
+  // info on its own row at the bottom of the box, so it never runs into the title
+  const iy = by + bh - 34;
+  ctx.strokeStyle = TYPE_INK; ctx.globalAlpha = 0.35; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(bx + pad, iy - 40); ctx.lineTo(bx + bw - pad, iy - 40); ctx.stroke(); ctx.globalAlpha = 1;
+  txt(`${slide.name}  ·  ${slide.base.length} nuclei`, bx + pad, iy, 24, 400, muted);
+  txt(`voronoi cells  ·  lattice membranes  ·  convolution kernels  ·  stitched grid  ·  v${variant}`, bx + bw - pad, iy, 24, 400, muted, 'right');
 }
 
 // ---------------------------------------------------------------------------
