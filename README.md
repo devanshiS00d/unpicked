@@ -15,6 +15,7 @@ The poster reads top to bottom like Georg Nees's *Schotter* (1968), but each ste
 | 01 tissue | the real slide, Voronoi cell walls around its detected nuclei, hatched nuclei | 1 oxblood, 2 plum |
 | 02 unpicked | slide breaks into palette squares; walls vanish, dash or droop | 1 oxblood |
 | 03 rewoven | walls snap to a 60 px grid with elbow routing; nuclei become X stitches | 2 plum |
+| threads | ~30 nuclei send a thread down to the band column that reads their part of the slide: a wobbling fibre in the tissue, then a circuit trace on the grid (45° jogs, vias, pads). On screen a pulse travels down each one. | 3 mustard |
 | 04 data | 3 kernels × 10 channels; a stroke marks a channel firing | 3 mustard |
 
 ## Run it
@@ -53,6 +54,9 @@ This writes `data/tissue.js` (each slide's image, name and nuclei) and check ima
 The screen uses the slide image, colour and motion. The plot is line-only: a frozen frame of the same system, cut through an A3 window.
 
 ## Type
+
+The layout is set like a scientific figure: a thin frame around the system, a small header (`fig. 01 / root tip`), a ruler and stage labels up the left margin, and an ochre hairline that marks the front with its live position.
+
 
 All text is lowercase DM Sans, to match the mood board. The title `unpicked` is a bitmap face I drew on a grid of blocks (see `GLYPHS` in `sketch.js`), after the pixel "g" on the mood board. Every few seconds a few of its blocks are unpicked to outlines. DM Sans is embedded in `fonts/dm-sans.js` because Chrome won't load a font file from a page opened from disk.
 

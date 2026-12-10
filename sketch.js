@@ -17,7 +17,9 @@ if (typeof d3 === 'undefined') {
 }
 
 const W = 2160, H = 3840;                    // 4K portrait canvas
-const GRID = 60;                             // grid spacing in px where the weave is fully digital
+const GRID = 40;                             // grid spacing in px where the weave is fully digital (finer, Dec 9)
+// AI-assisted (Claude, Dec 9 2026): the figure frame. The system draws inside it; type sits in the margins.
+const FRAME = { x0: 110, y0: 170, x1: 2160 - 110, y1: 3330 };
 const LAYERS = { 1: '#6b1f2a', 2: '#7a4a8c', 3: '#c99a2e' };  // pen 1 oxblood, pen 2 plum, pen 3 mustard
 const BAND_Y0 = 2980, BAND_Y1 = 3290;        // the data band's zone, in px (BAND_Y0 matches TISSUE_H in nuclei.py)
 const ctx = document.getElementById('c').getContext('2d');
@@ -113,12 +115,14 @@ function prepareImage(s) {
   mc.drawImage(s.img, 0, 0, cols, rows);
   const px = mc.getImageData(0, 0, cols, rows);
   const pal = PALETTE.map(h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)));
+  s.mosaicIdx = new Uint8Array(cols * rows);   // palette index per grid cell, for the stitches
   for (let k = 0; k < px.data.length; k += 4) {
     let best = pal[0], bd = Infinity;
     for (const c of pal) {
       const d = (c[0] - px.data[k]) ** 2 + (c[1] - px.data[k + 1]) ** 2 + (c[2] - px.data[k + 2]) ** 2;
       if (d < bd) { bd = d; best = c; }
     }
+    s.mosaicIdx[k / 4] = pal.indexOf(best);
     px.data[k] = best[0]; px.data[k + 1] = best[1]; px.data[k + 2] = best[2];
   }
   mc.putImageData(px, 0, 0);
@@ -236,18 +240,156 @@ function addNuclei(sites, paths) {
       paths.push({ layer: 2, pts: [[px - s, py - s], [px + s, py + s]] });
       paths.push({ layer: 2, pts: [[px - s, py + s], [px + s, py - s]] });
     } else {
-      const r = (10 + 9 * hash(i * 5.3)) * (1 - 0.5 * a);
-      const ring = [];
-      for (let k = 0; k <= 14; k++) ring.push([x + r * Math.cos(k / 14 * 6.283), y + r * Math.sin(k / 14 * 6.283)]);
-      paths.push({ layer: 2, pts: ring });
-      const c = Math.SQRT1_2;                  // hatching at 45 degrees
-      for (let k = -2; k <= 2; k++) {
-        const d = k * r / 2.6, half = Math.sqrt(Math.max(0, r * r - d * d)) * 0.85;
-        const ox = x - c * d, oy = y + c * d;  // offset along the normal
-        paths.push({ layer: 2, pts: [[ox - c * half, oy - c * half], [ox + c * half, oy + c * half]] });
+      // Dec 10: concentric rings and a centre dot, after the "fig. 01" reference
+      const r = (14 + 10 * hash(i * 5.3)) * (1 - 0.5 * a);
+      for (const f of [1, 0.72, 0.46, 0.12]) {  // 0.12 = the dot
+        const ring = [], n = f < 0.2 ? 8 : 28;
+        for (let k = 0; k <= n; k++) ring.push([x + r * f * Math.cos(k / n * 6.283), y + r * f * Math.sin(k / n * 6.283)]);
+        paths.push({ layer: 2, pts: ring });
       }
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// AI-assisted (Claude, Dec 10 2026): membranes. Each organic cell is drawn as a
+// bundle of nested, rounded outlines (the polygon shrunk toward its nucleus,
+// then corner-cut with Chaikin smoothing). The rings bunch up near the wall,
+// so neighbouring cells overlap into a dense woven band, a moire like
+// stitched membrane. As a rises the bundle thins out to a single wall.
+// ---------------------------------------------------------------------------
+function chaikin(pts, times) {                 // round the corners of a closed polygon
+  for (let t = 0; t < times; t++) {
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+      out.push([x0 * 0.75 + x1 * 0.25, y0 * 0.75 + y1 * 0.25], [x0 * 0.25 + x1 * 0.75, y0 * 0.25 + y1 * 0.75]);
+    }
+    out.push(out[0]);
+    pts = out;
+  }
+  return pts;
+}
+const RINGS = [0.99, 0.965, 0.935, 0.9, 0.86, 0.81, 0.75, 0.68];
+function addMembranes(vor, sites, paths) {
+  for (let i = 0; i < sites.length; i++) {
+    const [sx, sy] = sites[i];
+    if (sy > BAND_Y0 - 80) continue;
+    const a = abstraction(sx, sy);
+    if (a > 0.45) continue;                    // past here, walls take over (see build)
+    const cell = vor.cellPolygon(i);
+    if (!cell) continue;
+    const n = Math.max(1, Math.round(RINGS.length * (1 - a / 0.45)));
+    for (let k = 0; k < n; k++) {
+      const f = RINGS[k];
+      const shrunk = cell.map(([x, y]) => [sx + (x - sx) * f, sy + (y - sy) * f]);
+      paths.push({ layer: 1, pts: chaikin(shrunk, 2) });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI-assisted (Claude, Dec 10 2026): stitches. The colour mosaic as plottable
+// line textures (the plot can't use the raster). Each grid cell that switches
+// on gets a texture by its palette colour, after Zolfaqari's stitched grids:
+//   plums / olive        -> pen 2, cross-stitch (3 x 3 small Xs)
+//   reds / browns        -> pen 1, diagonal hatching
+//   mustard / tan / lime -> pen 3, horizontal stripes
+// Same on/off rule as the screen mosaic, so the two line up.
+// ---------------------------------------------------------------------------
+const STITCH_OF = [null, 3, 3, 3, 2, 2, 2, 1, 1];  // by PALETTE index (0 = cream: left empty)
+function mosaicOn(cx, cy) {
+  const Y = (cy + 0.5) * GRID;
+  if (Y > BAND_Y0 - GRID) return false;
+  const a = abstraction((cx + 0.5) * GRID, Y);
+  return hash(cx * 7.3 + cy * 13.1 + variant) < 4 * a * (1 - a) * 0.9;
+}
+function addStitches(paths) {
+  if (!slide.mosaicIdx) return;
+  const cols = W / GRID, rows = Math.ceil(BAND_Y0 / GRID), pad = 4, sz = GRID - pad * 2;
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+    if (!mosaicOn(cx, cy)) continue;
+    const layer = STITCH_OF[slide.mosaicIdx[cy * cols + cx]];
+    if (!layer) continue;
+    const x0 = cx * GRID + pad, y0 = cy * GRID + pad;
+    paths.push({ layer, pts: [[x0, y0], [x0 + sz, y0], [x0 + sz, y0 + sz], [x0, y0 + sz], [x0, y0]] });
+    if (layer === 2) {
+      const c = sz / 3, s = c * 0.32;
+      for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) {
+        const mx = x0 + c * (j + 0.5), my = y0 + c * (k + 0.5);
+        paths.push({ layer, pts: [[mx - s, my - s], [mx + s, my + s]] });
+        paths.push({ layer, pts: [[mx - s, my + s], [mx + s, my - s]] });
+      }
+    } else if (layer === 1) {
+      for (let d = 5; d < sz * 2; d += 5) {    // 45 degree lines across the square
+        const ax = Math.max(0, d - sz), bx = Math.min(d, sz);
+        paths.push({ layer, pts: [[x0 + ax, y0 + d - ax], [x0 + bx, y0 + d - bx]] });
+      }
+    } else {
+      for (let d = 4; d < sz; d += 4) paths.push({ layer, pts: [[x0, y0 + d], [x0 + sz, y0 + d]] });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI-assisted (Claude, Dec 10 2026): circuit threads, the layers sewn together.
+// A few nuclei each send a thread down to the data band column that reads
+// their part of the slide (the band's 72 columns are the slide's 72 columns).
+//   tissue  : the thread wobbles like a fibre, less as a rises
+//   rewoven : it snaps onto the nearest grid line with a 45 degree jog and a via
+//   data    : one more jog to its column, ending in a pad on the band
+// THREADS keeps each route so the screen can send a pulse along it.
+// ---------------------------------------------------------------------------
+let THREADS = [];
+const VIA_R = 5;
+function circle(x, y, r, n = 10) {
+  const pts = [];
+  for (let k = 0; k <= n; k++) pts.push([x + r * Math.cos(k / n * 6.283), y + r * Math.sin(k / n * 6.283)]);
+  return pts;
+}
+function addThreads(sites, paths) {
+  THREADS = [];
+  const bx0 = FRAME.x0 + 40, cw = (FRAME.x1 - 40 - bx0) / FC;
+  const picked = sites.map((p, i) => [p, i]).filter(([[x, y], i]) => x > bx0 + 20 && x < FRAME.x1 - 60 && y > FRAME.y0 && y < BAND_Y0 - 300 && hash(i * 2.9 + 11 + variant) < 0.08).slice(0, 30);
+  picked.forEach(([[x, y], i], n) => {
+    const h = hash(i * 4.1 + 2);
+    const route = [];
+    // 1. fibre: wobble down until the tissue is half rewoven
+    let yy = y;
+    while (yy < BAND_Y0 - 300 && abstraction(x, yy) < 0.5) {
+      const a = abstraction(x, yy);
+      route.push([x + 16 * (1 - a) * Math.sin(yy * 0.025 + h * 6.28), yy]);
+      yy += 12;
+    }
+    route.push([x, yy]);
+    // 2. trace: jog onto the nearest grid line and run down it
+    const gx = Math.round(x / GRID) * GRID;
+    const yJog = yy + Math.abs(gx - x);
+    route.push([gx, yJog]);
+    // 3. into its column on the band, with lanes staggered so traces don't merge
+    const col = Math.min(FC - 1, Math.max(0, Math.floor((x - bx0) / cw)));
+    const tx = bx0 + cw * (col + 0.5);
+    const yB = BAND_Y0 - 60 - (n % 5) * 14;
+    route.push([gx, Math.max(yJog, yB - Math.abs(tx - gx))], [tx, Math.max(yJog, yB - Math.abs(tx - gx)) + Math.abs(tx - gx)], [tx, BAND_Y0 - 6]);
+    paths.push({ layer: 3, pts: route });
+    paths.push({ layer: 3, pts: circle(gx, yJog, VIA_R) });                       // via where it is rewoven
+    paths.push({ layer: 3, pts: [[tx - 6, BAND_Y0 - 12], [tx + 6, BAND_Y0 - 12], [tx + 6, BAND_Y0], [tx - 6, BAND_Y0], [tx - 6, BAND_Y0 - 12]] });  // pad
+    THREADS.push({ route, phase: h });
+  });
+}
+// Screen only: a pulse travelling down each thread, tissue to data
+function drawPulses() {
+  ctx.fillStyle = LAYERS[3];
+  for (const { route, phase } of THREADS) {
+    const lens = [0];
+    for (let k = 1; k < route.length; k++) lens.push(lens[k - 1] + Math.hypot(route[k][0] - route[k - 1][0], route[k][1] - route[k - 1][1]));
+    const total = lens.at(-1), d = ((T * 0.08 + phase) % 1) * total;
+    let k = 1;
+    while (k < lens.length - 1 && lens[k] < d) k++;
+    const t = (d - lens[k - 1]) / (lens[k] - lens[k - 1] || 1);
+    const x = route[k - 1][0] + (route[k][0] - route[k - 1][0]) * t, y = route[k - 1][1] + (route[k][1] - route[k - 1][1]) * t;
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, 6.283); ctx.fill();
+  }
 }
 
 //  Dec 2 2026
@@ -265,7 +407,7 @@ function bandRows() {
 }
 function addBand(paths) {
   const groups = bandRows();
-  const x0 = 90, x1 = W - 90, gap = 18;        // gap separates the layers
+  const x0 = FRAME.x0 + 40, x1 = FRAME.x1 - 40, gap = 18;  // gap separates the layers
   const nRows = groups.reduce((n, g) => n + g.length, 0);
   const rowH = (BAND_Y1 - BAND_Y0 - gap * (groups.length - 1)) / nRows;
   let y = BAND_Y0;
@@ -316,6 +458,7 @@ function build() {
       if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 2) continue;     // wall collapsed to a point
       if (Math.max(p[1], q[1]) > BAND_Y0 - 40) continue;          // leave room for the data band
       const a = abstraction((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+      if (a < 0.35) continue;                  // organic walls are drawn as membranes instead (Dec 10)
       const layer = a < 0.5 ? 1 : 2;
       if (fray(p, q, a, layer, paths, h, id)) continue;
       // Elbow: at a=0 the middle point sits on the straight line, at a=1 on the corner
@@ -325,7 +468,10 @@ function build() {
       paths.push({ layer, pts: [p, mid, q] });
     }
   }
+  addMembranes(vor, sites, paths);
+  addStitches(paths);
   addNuclei(sites, paths);
+  addThreads(sites, paths);
   addBand(paths);
   return paths;
 }
@@ -392,7 +538,7 @@ function drawLines(paths) {
   ctx.lineJoin = 'round';
   for (const layer of [1, 2, 3]) {           // one pen colour at a time
     ctx.beginPath();
-    ctx.lineWidth = layer === 3 ? 6 : 3;       // data band heavier so it reads from across the room
+    ctx.lineWidth = layer === 3 ? 3.5 : 2;     // fine lines; the data band slightly heavier
     ctx.strokeStyle = LAYERS[layer];
     for (const path of paths) {
       if (path.layer !== layer) continue;
@@ -415,16 +561,6 @@ function loadFonts() {
   const faces = [[DM_SANS_400, '400'], [DM_SANS_500, '500']].map(([src, weight]) =>
     new FontFace('DM Sans', `url(${src})`, { weight }).load().then(f => document.fonts.add(f)));
   return Promise.all(faces).catch(e => console.warn('DM Sans failed to load', e));
-}
-function label(text, x, y) {                  // right-aligned tag on a paper chip
-  ctx.font = `500 56px ${SANS}`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  const w = ctx.measureText(text).width;
-  ctx.fillStyle = PAPER;
-  ctx.fillRect(x - w - 26, y - 44, w + 52, 88);
-  ctx.fillStyle = LAYERS[1];
-  ctx.fillText(text, x, y);
 }
 function clock(t) {
   const s = Math.floor(t);
@@ -459,7 +595,7 @@ function bitmapBlocks(word) {
   return out;
 }
 const TITLE = bitmapBlocks('unpicked');
-const TB = 40, TX = 90, TY = 3410;            // block size and top-left of the title, in px
+const TB = 30, TX = FRAME.x0, TY = 3455;      // block size and top-left of the title, in px
 function drawTitle() {
   const beat = Math.floor(T / 2.5);
   ctx.fillStyle = LAYERS[1];
@@ -474,31 +610,76 @@ function drawTitle() {
   });
 }
 
-function drawType(nNuclei) {
-  const f = frontY(T);
-  label('01 tissue', W - 90, 150);
-  label('02 unpicked', W - 90, Math.max(420, f - 420));
-  label('03 rewoven', W - 90, Math.min(BAND_Y0 - 200, f + 480));
-  label('04 data', W - 90, BAND_Y0 - 70);
-
-  ctx.textAlign = 'left';
+// AI-assisted (Claude, Dec 9 2026): figure-style type, after the "fig. 01"
+// reference on my mood board. Small lowercase labels in the margins, a ruler
+// down the left edge, and a hairline marking the front with its live value.
+function small(text, x, y, align = 'left', size = 24, color = '#6b6a4a') {
+  ctx.font = `400 ${size}px ${SANS}`;
+  ctx.textAlign = align;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#3b2620';
-  ctx.font = `400 54px ${SANS}`;
-  ctx.fillText('living tissue, consumed by a neural network and rewoven as data', 90, 3365);
-  drawTitle();
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+function drawType(nNuclei) {
+  const f = frontY(T), ink = '#3b2620';
+  // frame
+  ctx.strokeStyle = ink; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5;
+  ctx.strokeRect(FRAME.x0, FRAME.y0, FRAME.x1 - FRAME.x0, FRAME.y1 - FRAME.y0);
+  ctx.globalAlpha = 1;
 
-  ctx.textAlign = 'right';
-  ctx.font = `400 28px ${SANS}`;
-  ctx.fillStyle = '#6b6a4a';
+  // header
+  small(`fig. 0${slideIndex + 1}  /  `, FRAME.x0, FRAME.y0 - 40, 'left', 26, ink);
+  const w0 = ctx.measureText(`fig. 0${slideIndex + 1}  /  `).width;
+  small(slide.name.toLowerCase(), FRAME.x0 + w0, FRAME.y0 - 40, 'left', 26, LAYERS[1]);
+  small('tissue  /  representation  /  data', FRAME.x1, FRAME.y0 - 40, 'right', 26, ink);
+
+  // left ruler: a tick every 120 px, longer every 600
+  ctx.strokeStyle = ink; ctx.globalAlpha = 0.45; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let y = FRAME.y0; y <= FRAME.y1; y += 120) {
+    const long = (y - FRAME.y0) % 600 === 0;
+    ctx.moveTo(FRAME.x0 - (long ? 34 : 18), y); ctx.lineTo(FRAME.x0 - 6, y);
+  }
+  ctx.stroke(); ctx.globalAlpha = 1;
+
+  // stage labels, written up the left margin
+  const stages = [
+    ['01 tissue', (FRAME.y0 + f - 500) / 2],
+    ['02 unpicked', f - 220],
+    ['03 rewoven', Math.min(BAND_Y0 - 260, f + 420)],
+    ['04 data', (BAND_Y0 + BAND_Y1) / 2],
+  ];
+  for (const [text, y] of stages) {
+    ctx.save();
+    ctx.translate(FRAME.x0 - 52, Math.max(FRAME.y0 + 120, y));
+    ctx.rotate(-Math.PI / 2);
+    small(text, 0, 0, 'center', 22, ink);
+    ctx.restore();
+  }
+
+  // the front: a hairline with a dot and its live position
+  ctx.strokeStyle = LAYERS[3]; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(FRAME.x0, f); ctx.lineTo(FRAME.x1 + 14, f); ctx.stroke();
+  ctx.fillStyle = LAYERS[3];
+  ctx.beginPath(); ctx.arc(FRAME.x1 + 22, f, 8, 0, 6.283); ctx.fill();
+  ctx.font = `500 22px ${SANS}`;
+  const tag = `front held  /  y ${Math.round(f)}`, tw = ctx.measureText(tag).width;
+  ctx.fillStyle = PAPER; ctx.fillRect(FRAME.x1 - tw - 22, f - 42, tw + 16, 32);
+  small(tag, FRAME.x1 - 14, f - 18, 'right', 22, LAYERS[3]);
+
+  // footer: subtitle, bitmap title, readout
+  small('living tissue, consumed by a neural network and rewoven as data', FRAME.x0, 3405, 'left', 32, ink);
+  drawTitle();
   const scanRow = String(Math.floor(T * 2) % FR).padStart(3, '0');
-  ctx.fillText(`${slide.name.toLowerCase()} · ${nNuclei} nuclei · kernels edge-v edge-h blob`, W - 90, 3760);
-  ctx.fillText(`scan ${scanRow}/${FR} · t+${clock(T)} · v${variant}`, W - 90, 3805);
+  small(`${nNuclei} nuclei  /  ${THREADS.length} threads  /  kernels edge-v, edge-h, blob`, FRAME.x1, 3480, 'right');
+  small(`scan ${scanRow} of ${FR}  /  t+${clock(T)}  /  v${variant}`, FRAME.x1, 3518, 'right');
+  small('generative system, html canvas, 2026', FRAME.x1, 3700, 'right');
 }
 
 // AI-assisted (Claude, Dec 9 2026): the A3 window, shown while curating
 let plotYOff = 700;                            // default window: includes the data band
-const PLOT_H_PX = (420 - 12 - 9 * 4.2 - 8) * W / 297;  // tissue part of the A3 sheet, in screen px
+const TB_MM = 3.4;                             // title block size on the A3, in mm
+const PLOT_H_PX = (420 - 12 - 9 * TB_MM - 8) * W / 297;  // tissue part of the A3 sheet, in screen px
 function drawPlotWindow() {
   ctx.save();
   ctx.strokeStyle = '#000';
@@ -511,8 +692,12 @@ function drawPlotWindow() {
 function draw(paths, forExport = false) {
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, W, H);
+  ctx.save();                                  // the system stays inside the frame
+  ctx.beginPath(); ctx.rect(FRAME.x0, FRAME.y0, FRAME.x1 - FRAME.x0, FRAME.y1 - FRAME.y0); ctx.clip();
   drawImages();
   drawLines(paths);
+  drawPulses();
+  ctx.restore();
   drawType(slide.base.length);
   if (SLIDES.length > 1) {                     // fade through paper between slides
     const local = T % SLIDE_SECONDS;
@@ -601,7 +786,7 @@ function download(blob, name) {
 // (Dec 9: exports the current frozen moment, with nuclei, and names the file.)
 function buildSVG(paths, yOff) {
   const s = 297 / W, M = 12;                      // px to mm, and margin in mm
-  const TB_MM = 4.2, TITLE_H = 9 * TB_MM;         // bitmap title at the foot of the sheet (Dec 9)
+  const TITLE_H = 9 * TB_MM;                      // bitmap title at the foot of the sheet (Dec 9)
   const CLIP_Y1 = 420 - M - TITLE_H - 8;          // the tissue window stops above it
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="297mm" height="420mm" viewBox="0 0 297 420">`;
   svg += `<!-- Unpicked | slide: ${slide.name} | t=${T.toFixed(1)}s | variant ${variant} | window y=${yOff}px -->`;
@@ -628,6 +813,7 @@ function buildSVG(paths, yOff) {
   // AI-assisted (Claude, Dec 9 2026): the title on its own layer. Each block is
   // an outlined square filled with hatching at pen spacing, so it plots solid.
   svg += `<g id="type" inkscape:groupmode="layer" inkscape:label="type" fill="none" stroke="${LAYERS[1]}" stroke-width="0.4" stroke-linecap="round">`;
+  svg += `<path d="M${M} ${M} H${297 - M} V${CLIP_Y1} H${M} Z"/>`;   // frame around the tissue window
   const ty = 420 - M - TITLE_H, inset = TB_MM * 0.07, size = TB_MM * 0.86;
   for (const [c, r] of TITLE) {
     const x = M + c * TB_MM + inset, y = ty + r * TB_MM + inset;
