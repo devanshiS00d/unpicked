@@ -4,7 +4,7 @@
     {
       "label": "Start Unpicked web server",
       "type": "process",
-      "command": "python",
+      "command": "python3",
       "args": ["-m", "http.server", "8080"],
       "options": {
         "cwd": "${workspaceFolder}"

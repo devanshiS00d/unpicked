@@ -45,7 +45,13 @@ python nuclei.py data/raw/root_tip.png data/raw/stem_section.jpg
 
 This writes `data/tissue.js` (each slide's image, name and nuclei) and check images in `data/preview/`. `data/raw/` is git-ignored, so keep your originals there. Use slides at least ~1500 px wide, because the screen is 4K. `python nuclei.py --demo` rebuilds the demo slide.
 
-## A3 plot workflow
+## A3 poster: nine stages (poster.html)
+
+Open `poster.html` (double-click it). It runs the same system nine times with the abstraction field frozen at one value per panel: 01 cells, 02 membranes, 03 first read, 04 unpicking, 05 stitched, 06 snapping, 07 sewn, 08 rewoven, 09 data. Each panel has its own ink, running from blood reds through ochre to machine blues. The bitmap title and tagline sit underneath; all type is outlined DM Sans, so the whole sheet plots. Click **download A3 svg**.
+
+Layers: `grid` (faint reference grid and panel outlines), `stage1` … `stage9` (one pen each), `type`. Variations: `poster.html?slide=1` (stem section), `&variant=3`, `&x=580&y=700&size=1000` (the window into the slide, in px).
+
+## A3 plot workflow (single frame from the screen)
 
 1. Pause on a moment you like, move the dashed A3 window with ↑ / ↓, and press **S**.
 2. Open the SVG in Inkscape. It has layers `pen1` (oxblood), `pen2` (plum) and `pen3` (mustard). Strokes are merged and ordered to cut pen travel, and everything is clipped to a 12 mm margin.
@@ -65,6 +71,9 @@ All text is lowercase DM Sans, to match the mood board. The title `unpicked` is 
 - `index.html`, `style.css`, `sketch.js`: the piece (screen and SVG export)
 - `nuclei.py`: slide prep (nuclei detection and image packing)
 - `data/tissue.js`: generated slide data
+- `poster.html`, `poster.js`: the nine-stage A3 poster
+- `fonts/dm-sans-ttf.js`: DM Sans as TrueType, for text outlines in the poster
+- `libs/opentype.min.js`: text to outlines (opentype.js 2.0.1, MIT)
 - `fonts/dm-sans.js`: DM Sans 400/500 (SIL Open Font License, `fonts/DM-Sans-OFL.txt`)
 - `libs/d3-delaunay.min.js`: Voronoi (d3-delaunay v6, ISC license)
 
