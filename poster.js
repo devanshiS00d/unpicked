@@ -10,24 +10,6 @@ const P_W = 297, P_H = 420;                    // A3 portrait, mm
 const PANEL = 82, GAP = 8;                     // panel size and gap, mm
 const PX0 = (P_W - (PANEL * 3 + GAP * 2)) / 2; // left edge of the grid of panels
 const PY0 = 40;                                // top edge
-const opt = new URLSearchParams(location.search);
-const WIN = { x: +opt.get('x') || 580, y: +opt.get('y') || 700, size: +opt.get('size') || 1000 };
-
-// Nine stages. a = how far the machine has read (0 = tissue, 1 = grid).
-// Ink runs blood -> bone -> machine blue, so colour tells the same story.
-const STAGES = [
-  { name: 'cells',     a: 0.00, ink: '#9e1b2f' },
-  { name: 'membranes', a: 0.14, ink: '#6b0f1a' },
-  { name: 'first read', a: 0.26, ink: '#b8325a' },
-  { name: 'unpicking', a: 0.38, ink: '#b5701b' },
-  { name: 'stitched',  a: 0.50, ink: '#a67c00' },
-  { name: 'snapping',  a: 0.64, ink: '#6f7d1c', threads: true },
-  { name: 'sewn',      a: 0.80, ink: '#2f5d8a', threads: true },
-  { name: 'rewoven',   a: 1.00, ink: '#1d3557', threads: true },
-  { name: 'data',      data: true, ink: '#0b1a33' },
-];
-const GRID_INK = '#9fb3c8', TYPE_INK = '#3b1218';
-
 // ---------------------------------------------------------------------------
 // Geometry for one panel: segments in mm, grouped by pen
 // ---------------------------------------------------------------------------
@@ -159,15 +141,19 @@ function buildPoster() {
 // Run: wait for the slide image (the stitches need it), draw, and offer the download
 // ---------------------------------------------------------------------------
 let POSTER_SVG = '';
-STITCH_CURVE = a => (4 * a * (1 - a)) ** 2 * 0.55;   // sparser than the screen: peaks at stage 5
+STITCH_CURVE = a => (4 * a * (1 - a)) ** 2 * 0.55;   // sparser than the old flow: peaks at stage 5
 function ready() { return slide && slide.img && slide.mosaicIdx; }
-function render() {
-  POSTER_SVG = buildPoster();
-  document.getElementById('sheet').innerHTML = POSTER_SVG;
-  window.POSTER_DONE = true;
-}
-document.getElementById('dl').onclick = () =>
-  download(new Blob([POSTER_SVG], { type: 'image/svg+xml' }), `${LASTNAME}_FinalProject_poster_${slide.name.replace(' ', '_')}_v${variant}.svg`);
+function posterFileName() { return `${LASTNAME}_FinalProject_poster_${slide.name.replace(' ', '_')}_v${variant}.svg`; }
+function downloadPoster() { download(new Blob([buildPoster()], { type: 'image/svg+xml' }), posterFileName()); }
 
-setSlide(+opt.get('slide') || 0);
-(function wait() { ready() ? render() : setTimeout(wait, 100); })();
+// On poster.html: draw the sheet. (index.html loads this file only for buildPoster.)
+if (document.getElementById('sheet')) {
+  document.getElementById('dl').onclick = () => download(new Blob([POSTER_SVG], { type: 'image/svg+xml' }), posterFileName());
+  setSlide(+opt.get('slide') || 0);
+  (function wait() {
+    if (!ready()) return setTimeout(wait, 100);
+    POSTER_SVG = buildPoster();
+    document.getElementById('sheet').innerHTML = POSTER_SVG;
+    window.POSTER_DONE = true;
+  })();
+}

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Unpicked — flow (continuous variation)</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="libs/d3-delaunay.min.js"></script>
+  <script src="fonts/dm-sans.js"></script>
+  <!-- Tissue data made by nuclei.py. Each file is optional; a missing one is skipped. -->
+  <script src="data/tissue.js" onerror="this.remove()"></script>
+  <script src="data/nuclei.js" onerror="this.remove()"></script>
+  <script src="data/bands.js" onerror="this.remove()"></script>
+</head>
+<body>
+  <canvas id="c" width="2160" height="3840"></canvas>
+  <div id="ui">
+    <button id="save">export a3 svg (s)</button>
+    <button id="png">save frame png (p)</button>
+    <p>space pause · r new variant · n next slide · ↑↓ move a3 window (dashed box)</p>
+  </div>
+  <script src="sketch.js"></script>
+</body>
+</html>
