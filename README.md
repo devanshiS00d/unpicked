@@ -26,9 +26,9 @@ Open `index.html` in Chrome (double-click it) and make it full screen on the 4K 
 |---|---|
 | `index.html` | **the signage**: the specimen, the nine stages of the machine reading it, the title and tagline |
 | `poster.html` | the A3 sheet: the same nine stages as a plot-ready SVG (button top-left) |
-| `flow.html` | a variation: one continuous image, tissue at the top dissolving into data at the bottom |
+| `flow.html` | a variation: one continuous image, tissue at the top dissolving into data at the bottom (`?photo` shows the slide photo and colour mosaic under it) |
 
-**Signage layout (top to bottom):** the real slide with the reading window marked; a 3 × 3 grid of the nine stages (cells, membranes, first read, unpicking, stitched, snapping, sewn, rewoven, data), each in its own ink from blood red to machine blue; then the bitmap title and tagline. The living image fades out of the panels as the machine reads further.
+**Signage layout (top to bottom):** the slide drawn in line at stage 1 (its real nuclei, lattice cells) with the reading window marked; a 3 × 3 grid of the nine stages (cells, membranes, first read, unpicking, stitched, snapping, sewn, rewoven, data), each in its own ink from blood red to machine blue; then the bitmap title and tagline.
 
 **Motion, built to run for hours:** a reading pulse moves through the stages in order (2.4 s each), with a scan line crossing the window on the slide in step. Every 1.4 s one panel re-grows from the current moment and fades in, so the cells keep breathing. There's a new variant every 6 minutes and a new slide every 3. Each panel is drawn once and reused, so it stays smooth.
 
@@ -50,13 +50,23 @@ Open `poster.html` (double-click it). It runs the same system nine times with th
 
 Layers: `grid` (faint reference grid and panel outlines), `stage1` … `stage9` (one pen each), `type`. Variations: `poster.html?slide=1` (stem section), `&variant=3`, `&x=580&y=700&size=1000` (the window into the slide, in px).
 
-## A3 plot workflow (single frame from the screen)
+## Plotting
 
-1. Pause on a moment you like, move the dashed A3 window with ↑ / ↓, and press **S**.
-2. Open the SVG in Inkscape. It has layers `pen1` (oxblood), `pen2` (plum) and `pen3` (mustard). Strokes are merged and ordered to cut pen travel, and everything is clipped to a 12 mm margin.
-3. The bitmap title is already on its own `type` layer: outlined blocks hatched at pen spacing, so they plot solid. For any other text (the subtitle, your name), use single-line text (Extensions → Text → Hershey Text) on its own layer, then save as plain SVG.
+Every SVG export is plot-ready: A3 portrait (297 × 420 mm), lines only, no fills, no images, no live text (DM Sans is converted to outlines), at least 17 mm margins.
 
-The screen uses the slide image, colour and motion. The plot is line-only: a frozen frame of the same system, cut through an A3 window.
+**Plot-safe by design.** A 0.4 mm pen can't draw lines closer than its own width without blotting, so exports use wider spacing than the screen: membrane rings 0.9 mm apart (at most 4 per cell), nuclei as 2 rings and a dot, stitch hatching 0.8 mm apart, cross-stitch 2 × 2. Strokes under 0.3 mm are dropped. Hatching is drawn as zigzags (one stroke per square) and strokes are merged and ordered to cut pen travel. About 9,000 strokes, 65–80 m of line: roughly an hour on an AxiDraw-style plotter.
+
+**Layers are numbered in plotting order**, one pen each: `1 grid`, `2 stage 1 cells` … `10 stage 9 data`, `11 type`. AxiDraw can plot a single layer by its number. With fewer pens, plot several layers with the same pen: for example reds (2–4), ochres (5–7), blues (8–10).
+
+**Design file (Inkscape):**
+1. Open the SVG. Check the Layers panel (Layer → Layers and Objects): 11 layers.
+2. Hide every layer except one and confirm it's the pen you expect.
+3. Optional: add your name in Hershey Text (Extensions → Text → Hershey Text) on the `11 type` layer.
+4. Save as Inkscape SVG for your design file, and as Plain SVG for the plotter.
+
+## Membranes: the lattice
+
+On the screen and the poster, cell walls are drawn as a **lattice**, after the "fig. 01" reference on the mood board. A regular grid of lines is laid over the tissue and each point is pulled toward its nearest cell wall, so the lines gather into woven bands along the walls and the cell interiors stay open around each nucleus. The grid is there from the start; the cells bend it. As the machine reads, the pull relaxes and the lattice straightens into the grid. `flow.html` uses ring membranes by default for speed (`flow.html?membranes=lattice` to compare); `?membranes=rings` works on every page.
 
 ## Type
 

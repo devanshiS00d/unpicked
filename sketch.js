@@ -219,7 +219,7 @@ function fray(p, q, a, layer, paths, h, id, t) {
     const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1;
     const reach = 60 + 160 * hash(id * 0.53 + 1.1);
     const ux = dx / len, uy = dy / len;
-    const sway = Math.sin(3 * 2 * Math.PI * t / SLIDE_SECONDS + 6.28 * h) * reach * 0.12;   // threads sway, 3 swings per loop
+    const sway = Math.sin(3 * 2 * Math.PI * T / SLIDE_SECONDS + 6.28 * h) * reach * 0.12;   // threads sway, 3 swings per slide
     paths.push({ layer, pts: [
       q,
       [q[0] + ux * reach * 0.5 + sway * 0.5, q[1] + uy * reach * 0.5 + reach * 0.1],
@@ -247,8 +247,8 @@ function addNuclei(sites, paths) {
       paths.push({ layer: 2, pts: [[px - s, py + s], [px + s, py - s]] });
     } else {
       // Dec 10: concentric rings and a centre dot, after the "fig. 01" reference
-      const r = (14 + 10 * hash(i * 5.3)) * (1 - 0.5 * a);
-      for (const f of [1, 0.72, 0.46, 0.12]) {  // 0.12 = the dot
+      const r = (14 + 10 * hash(i * 5.3)) * (1 - 0.5 * a) * NUCLEUS_SCALE;
+      for (const f of NUCLEUS_RINGS) {          // the smallest ring is the dot
         const ring = [], n = f < 0.2 ? 8 : 28;
         for (let k = 0; k <= n; k++) ring.push([x + r * f * Math.cos(k / n * 6.283), y + r * f * Math.sin(k / n * 6.283)]);
         paths.push({ layer: 2, pts: ring });
@@ -277,6 +277,10 @@ function chaikin(pts, times) {                 // round the corners of a closed 
   return pts;
 }
 const RINGS = [0.99, 0.95, 0.89, 0.81, 0.71];
+// AI-assisted (Claude, Dec 10 2026): plot-safe settings, set by poster.js. A pen can't
+// draw lines closer than its own width without blotting, so the poster asks for rings
+// and stitches at a fixed minimum gap (in system px) instead of the screen's tight ones.
+let MEMBRANE_GAP = null, MEMBRANE_MAX = 8, STITCH_GAP = null, STITCH_X = 3, NUCLEUS_RINGS = [1, 0.72, 0.46, 0.12], NUCLEUS_SCALE = 1.6;
 function addMembranes(vor, sites, paths) {
   for (let i = 0; i < sites.length; i++) {
     const [sx, sy] = sites[i];
@@ -285,13 +289,85 @@ function addMembranes(vor, sites, paths) {
     if (a > 0.45) continue;                    // past here, walls take over (see build)
     const cell = vor.cellPolygon(i);
     if (!cell) continue;
-    const n = Math.max(1, Math.round(RINGS.length * (1 - a / 0.45)));
-    for (let k = 0; k < n; k++) {
-      const f = RINGS[k];
+    let fs;
+    if (MEMBRANE_GAP) {                        // rings a fixed distance apart
+      const r = cell.reduce((m, [x, y]) => m + Math.hypot(x - sx, y - sy), 0) / cell.length;
+      const fit = Math.max(1, Math.floor(r * 0.5 / MEMBRANE_GAP));
+      const n = Math.max(1, Math.round(Math.min(MEMBRANE_MAX, fit) * (1 - a / 0.45)));
+      fs = Array.from({ length: n }, (_, k) => 1 - (k + 0.15) * MEMBRANE_GAP / r);
+    } else {
+      fs = RINGS.slice(0, Math.max(1, Math.round(RINGS.length * (1 - a / 0.45))));
+    }
+    for (const f of fs) {
       const shrunk = cell.map(([x, y]) => [sx + (x - sx) * f, sy + (y - sy) * f]);
       paths.push({ layer: 1, pts: chaikin(shrunk, 2) });
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// AI-assisted (Claude, Dec 10 2026): lattice membranes, after the "fig. 01"
+// reference on my mood board. A regular grid of lines is laid over the tissue and
+// every point is pulled toward its nearest cell wall, so the lines bunch into
+// dense woven bands where cells meet and open out around each nucleus. The grid
+// is there from the start: the cells bend it. As the machine reads (a rises) the
+// pull relaxes and the lattice straightens, until only walls are left (a >= 0.45).
+//   nearest wall: for the nucleus i nearest a point, the wall with neighbour j is
+//   the bisector; its distance is |sj - si| / 2 - (p - si) . n,  n = unit(sj - si)
+//   pull: d -> R (d/R)^g for d < R (R = half the gap to j), g = 1 + 1.4 * pull,
+//   never squeezing lines below 35% of their spacing (so a pen can still draw them)
+// ---------------------------------------------------------------------------
+// lattice on the screen and poster; rings in flow.html, where the lattice over the whole slide every frame is too slow
+let MEMBRANE_STYLE = new URLSearchParams(location.search).get('membranes') || (window.POSTER_MODE ? 'lattice' : 'rings');
+let LATTICE_STEP = 16, LATTICE_REGION = null; // poster/screen set the region to the reading window
+function nearestWall(del, sites, x, y, hint) {
+  // Soft minimum over the walls of the nearest cell: near a corner, both walls
+  // count, which rounds the corners off (cells read as soft and round).
+  const i = del.find(x, y, hint);
+  const [sx, sy] = sites[i];
+  const ws = [];
+  for (const j of del.neighbors(i)) {
+    const [tx, ty] = sites[j], L = Math.hypot(tx - sx, ty - sy) || 1;
+    const nx = (tx - sx) / L, ny = (ty - sy) / L;
+    ws.push({ d: L / 2 - ((x - sx) * nx + (y - sy) * ny), nx, ny, R: L / 2 });
+  }
+  if (!ws.length) return { d: 0, nx: 0, ny: 0, R: 1, i };
+  const R = Math.min(...ws.map(w => w.R)), k = R * 0.18;
+  let sum = 0, nx = 0, ny = 0;
+  const dmin = Math.min(...ws.map(w => w.d));
+  for (const w of ws) { const e = Math.exp(-(w.d - dmin) / k); sum += e; nx += w.nx * e; ny += w.ny * e; }
+  const n = Math.hypot(nx, ny) || 1;
+  return { d: dmin - k * Math.log(sum), nx: nx / n, ny: ny / n, R, i };
+}
+function addLattice(del, sites, paths) {
+  const reg = LATTICE_REGION || { x: 0, y: 0, w: W, h: BAND_Y0 - 80 };
+  const step = LATTICE_STEP, ds = Math.max(4, step * 0.4);
+  let hint = 0;
+  const pulled = (x, y) => {
+    if (y > BAND_Y0 - 80) return null;
+    const a = abstraction(x, y);
+    if (a >= 0.45) return null;
+    const pull = 1 - a / 0.45;
+    const w = nearestWall(del, sites, x, y, hint);
+    hint = w.i;
+    const band = w.R * (0.22 + 0.33 * pull);  // lattice only along the walls; cell interiors stay open
+    if (w.d >= band) return null;
+    if (w.d <= 0) return [x, y];
+    const g = 1 + 1.4 * pull;
+    const d2 = Math.max(w.d * 0.35, band * Math.pow(w.d / band, g));
+    return [x + w.nx * (w.d - d2), y + w.ny * (w.d - d2)];
+  };
+  const trace = (fixed, from, to, horizontal) => {
+    let line = [];
+    for (let v = from; v <= to; v += ds) {
+      const p = horizontal ? pulled(v, fixed) : pulled(fixed, v);
+      if (p) line.push(p);
+      else { if (line.length > 1) paths.push({ layer: 1, pts: line }); line = []; }
+    }
+    if (line.length > 1) paths.push({ layer: 1, pts: line });
+  };
+  for (let y = Math.ceil(reg.y / step) * step; y <= reg.y + reg.h; y += step) trace(y, reg.x, reg.x + reg.w, true);
+  for (let x = Math.ceil(reg.x / step) * step; x <= reg.x + reg.w; x += step) trace(x, reg.y, reg.y + reg.h, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -323,19 +399,32 @@ function addStitches(paths) {
     const x0 = cx * GRID + pad, y0 = cy * GRID + pad;
     paths.push({ layer, pts: [[x0, y0], [x0 + sz, y0], [x0 + sz, y0 + sz], [x0, y0 + sz], [x0, y0]] });
     if (layer === 2) {
-      const c = sz / 3, s = c * 0.32;
-      for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) {
+      const c = sz / STITCH_X, s = c * 0.32;
+      for (let j = 0; j < STITCH_X; j++) for (let k = 0; k < STITCH_X; k++) {
         const mx = x0 + c * (j + 0.5), my = y0 + c * (k + 0.5);
         paths.push({ layer, pts: [[mx - s, my - s], [mx + s, my + s]] });
         paths.push({ layer, pts: [[mx - s, my + s], [mx + s, my - s]] });
       }
     } else if (layer === 1) {
-      for (let d = 5; d < sz * 2; d += 5) {    // 45 degree lines across the square
+      // diagonal hatching as one zigzag stroke (fewer pen lifts on the plotter)
+      const zig = [], g = STITCH_GAP || 5;
+      let flip = false;
+      for (let d = g; d < sz * 2; d += g) {
         const ax = Math.max(0, d - sz), bx = Math.min(d, sz);
-        paths.push({ layer, pts: [[x0 + ax, y0 + d - ax], [x0 + bx, y0 + d - bx]] });
+        const a = [x0 + ax, y0 + d - ax], b = [x0 + bx, y0 + d - bx];
+        zig.push(...(flip ? [b, a] : [a, b]));
+        flip = !flip;
       }
+      paths.push({ layer, pts: zig });
     } else {
-      for (let d = 4; d < sz; d += 4) paths.push({ layer, pts: [[x0, y0 + d], [x0 + sz, y0 + d]] });
+      const zig = [], g = STITCH_GAP || 4;     // stripes as one zigzag stroke
+      let flip = false;
+      for (let d = g; d < sz; d += g) {
+        const a = [x0, y0 + d], b = [x0 + sz, y0 + d];
+        zig.push(...(flip ? [b, a] : [a, b]));
+        flip = !flip;
+      }
+      paths.push({ layer, pts: zig });
     }
   }
 }
@@ -414,18 +503,20 @@ function bandRows() {
     return Array.from({ length: FC }, (_, x) => m[y * FC + x] === 1);
   }));
 }
-const BAND_TURNS = [5, 3, 1];
+const BAND_TURNS = [5, 3, 1];                // band groups scroll 5, 3 and 1 turns per slide, like Ikeda's data.matrix
 function addBand(paths) {
   const groups = bandRows();
   const x0 = FRAME.x0 + 40, x1 = FRAME.x1 - 40, gap = 18;  // gap separates the layers
   const nRows = groups.reduce((n, g) => n + g.length, 0);
   const rowH = (BAND_Y1 - BAND_Y0 - gap * (groups.length - 1)) / nRows;
   let y = BAND_Y0;
+  // Rows are arrays of true/false, so they rotate with concat (string + would turn
+  // them into text and every cell would read as "on").
   groups.forEach((rows, g) => {
     for (const row0 of rows) {
       const n = row0.length;
-      const k = Math.floor(T * n * BAND_TURNS[g] / SLIDE_SECONDS) % n;          // columns scrolled so far
-      const row = row0.slice(k) + row0.slice(0, k);
+      const k = Math.floor(T * n * BAND_TURNS[g % BAND_TURNS.length] / SLIDE_SECONDS) % n;   // columns scrolled so far
+      const row = row0.slice(k).concat(row0.slice(0, k));
       const cw = (x1 - x0) / n;
       let c = 0;
       while (c < row.length) {
@@ -481,7 +572,8 @@ function build() {
       paths.push({ layer, pts: [p, mid, q] });
     }
   }
-  addMembranes(vor, sites, paths);
+  if (MEMBRANE_STYLE === 'lattice') addLattice(del, sites, paths);
+  else addMembranes(vor, sites, paths);
   addStitches(paths);
   addNuclei(sites, paths);
   addThreads(sites, paths);
@@ -529,16 +621,18 @@ function layerThrough(src, mask, smooth, alpha) {
 }
 function drawImages() {
   if (!slide.img) return;
-  if (T - lastImageT < 1 / IMAGE_FPS) return;
-  lastImageT = T;
+  // Masks are repainted IMAGE_FPS times a second, but the layers are drawn every frame
+  // (the background is repainted every frame, so skipping them would flicker).
+  const repaint = T - lastImageT >= 1 / IMAGE_FPS;
+  if (repaint) lastImageT = T;
   const sy = H / MH, sx = W / MW;
-  paintMask(photoMask, MW, MH, (x, y) => {
+  if (repaint) paintMask(photoMask, MW, MH, (x, y) => {
     const Y = (y + 0.5) * sy;
     if (Y > BAND_Y0) return 0;
     return Math.pow(1 - abstraction((x + 0.5) * sx, Y), 1.6);
   });
   layerThrough(slide.img, photoMask, true, 0.92);
-  paintMask(mosaicMask, GC, GR, (x, y) => {
+  if (repaint) paintMask(mosaicMask, GC, GR, (x, y) => {
     const Y = (y + 0.5) * GRID;
     if (Y > BAND_Y0 - GRID) return 0;
     const a = abstraction((x + 0.5) * GRID, Y);
@@ -710,7 +804,7 @@ function draw(paths, forExport = false) {
   ctx.fillRect(0, 0, W, H);
   ctx.save();                                  // the system stays inside the frame
   ctx.beginPath(); ctx.rect(FRAME.x0, FRAME.y0, FRAME.x1 - FRAME.x0, FRAME.y1 - FRAME.y0); ctx.clip();
-  drawImages();
+  if (params.has('photo')) drawImages();       // clean line version by default (Dec 10); ?photo shows the slide and mosaic
   drawLines(paths);
   drawPulses();
   ctx.restore();
@@ -842,7 +936,14 @@ function buildSVG(paths, yOff) {
 }
 function stamp() { return `t${Math.floor(T)}_v${variant}`; }
 function exportSVG() {
-  const svg = buildSVG(build(), plotYOff);
+  // AI-assisted (Claude, Dec 10 2026): build this frame with plot-safe spacing
+  // (lines >= ~0.8 mm apart at 297/2160 mm per px), then restore the screen settings
+  const keep = [MEMBRANE_GAP, MEMBRANE_MAX, STITCH_GAP, STITCH_X, NUCLEUS_RINGS];
+  const mmPerPx = 297 / W;
+  MEMBRANE_GAP = 0.9 / mmPerPx; MEMBRANE_MAX = 4; STITCH_GAP = 0.8 / mmPerPx; STITCH_X = 2; NUCLEUS_RINGS = [1, 0.5, 0.12];
+  const frame = build();
+  [MEMBRANE_GAP, MEMBRANE_MAX, STITCH_GAP, STITCH_X, NUCLEUS_RINGS] = keep;
+  const svg = buildSVG(frame, plotYOff);
   download(new Blob([svg], { type: 'image/svg+xml' }), `${LASTNAME}_FinalProject_plot_${stamp()}.svg`);
 }
 function exportPNG() {

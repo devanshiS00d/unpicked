@@ -85,8 +85,15 @@ function titlePaths(x, y, b) {                // bitmap "unpicked": outlined blo
   const inset = b * 0.07, size = b * 0.86;
   for (const [c, r] of TITLE) {
     const bx = x + c * b + inset, by = y + r * b + inset;
+    // outline, then the hatching as one zigzag: one stroke per block
     d += `M${bx.toFixed(2)} ${by.toFixed(2)}h${size.toFixed(2)}v${size.toFixed(2)}h${(-size).toFixed(2)}Z`;
-    for (let k = 0.45; k < size; k += 0.45) d += `M${bx.toFixed(2)} ${(by + k).toFixed(2)}h${size.toFixed(2)}`;
+    let flip = false;
+    d += `M${bx.toFixed(2)} ${(by + 0.7).toFixed(2)}`;
+    for (let k = 0.7; k < size; k += 0.7) {
+      d += `h${(flip ? -size : size).toFixed(2)}`;
+      if (k + 0.7 < size) d += `v0.7`;
+      flip = !flip;
+    }
   }
   return d;
 }
@@ -95,10 +102,11 @@ function titlePaths(x, y, b) {                // bitmap "unpicked": outlined blo
 // Assemble the SVG: one Inkscape layer per pen
 // ---------------------------------------------------------------------------
 function layer(id, ink, inner, width = 0.35) {
-  return `<g id="${id}" inkscape:groupmode="layer" inkscape:label="${id}" fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`;
+  return `<g id="layer-${id.replace(/\s+/g, '-')}" inkscape:groupmode="layer" inkscape:label="${id}" fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`;
 }
+function lineLength(l) { let L = 0; for (let i = 1; i < l.length; i++) L += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); return L; }
 function segsToPaths(segs) {
-  return sortLines(mergeSegs(segs)).map(l => `<path d="${l.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join('')}"/>`).join('');
+  return sortLines(mergeSegs(segs).filter(l => lineLength(l) >= 0.3)).map(l => `<path d="${l.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join('')}"/>`).join('');
 }
 
 function buildPoster() {
@@ -108,11 +116,12 @@ function buildPoster() {
   // the reference grid under everything
   let grid = [];
   STAGES.forEach((_, k) => { grid = grid.concat(gridPaths(k)); });
-  svg += layer('grid', GRID_INK, segsToPaths(grid), 0.25);
+  // Layers are numbered in plotting order (AxiDraw plots "1 ...", "2 ...": one pen per layer)
+  svg += layer('1 grid', GRID_INK, segsToPaths(grid), PEN_MM);
 
   // one pen per stage
   STAGES.forEach((st, k) => {
-    svg += layer(`stage${k + 1}_${st.name.replace(' ', '-')}`, st.ink, segsToPaths(stagePaths(k)));
+    svg += layer(`${k + 2} stage ${k + 1} ${st.name}`, st.ink, segsToPaths(stagePaths(k)), PEN_MM);
   });
 
   // type: captions, rule, title, tagline, info
@@ -133,7 +142,7 @@ function buildPoster() {
     `ink runs from blood to bone to machine blue`,
   ];
   info.forEach((line, i) => { t += `<path d="${text(line, R, footY + 48 + i * 5.2, 3.2, 400, 'right')}"/>`; });
-  svg += layer('type', TYPE_INK, t, 0.3);
+  svg += layer('11 type', TYPE_INK, t, PEN_MM);
   return svg + '</svg>';
 }
 
@@ -141,6 +150,20 @@ function buildPoster() {
 // Run: wait for the slide image (the stitches need it), draw, and offer the download
 // ---------------------------------------------------------------------------
 let POSTER_SVG = '';
+// ---------------------------------------------------------------------------
+// Plot-safe settings (AI-assisted, Claude, Dec 10 2026). The panels are drawn at
+// PANEL / WIN.size mm per system px (0.082). With a 0.4 mm pen, lines need to be
+// at least ~0.7 mm apart or the ink merges, so:
+//   membrane rings 0.9 mm apart, at most 4 per cell; nuclei 2 rings + dot;
+//   stitch hatching 0.8 mm apart, cross-stitch 2 x 2; strokes under 0.3 mm dropped.
+// ---------------------------------------------------------------------------
+const PEN_MM = 0.4;
+const MM_PER_PX = PANEL / WIN.size;
+MEMBRANE_GAP = 0.9 / MM_PER_PX; MEMBRANE_MAX = 4;
+STITCH_GAP = 0.8 / MM_PER_PX; STITCH_X = 2;
+NUCLEUS_RINGS = [1, 0.62, 0.26, 0.08]; NUCLEUS_SCALE = 1.9;   // bigger nuclei, rings ~1 mm apart
+LATTICE_STEP = 1.1 / MM_PER_PX;                 // lattice lines 1.1 mm apart before the cells pull them
+LATTICE_REGION = { x: WIN.x - 20, y: WIN.y - 20, w: WIN.size + 40, h: WIN.size + 40 };
 STITCH_CURVE = a => (4 * a * (1 - a)) ** 2 * 0.55;   // sparser than the old flow: peaks at stage 5
 function ready() { return slide && slide.img && slide.mosaicIdx; }
 function posterFileName() { return `${LASTNAME}_FinalProject_poster_${slide.name.replace(' ', '_')}_v${variant}.svg`; }
