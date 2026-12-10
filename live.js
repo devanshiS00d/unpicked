@@ -23,7 +23,7 @@
 const FX = 120, FY = 200, FW = 1920, FH = 2960;      // the big frame on the screen
 const REG = { x: 480, y: 450, w: 1200, h: 1850 };    // the part of the slide it shows (system px)
 const SC = FW / REG.w;                               // screen px per system px
-const HOLD = 5, PASS = 7;                            // seconds a still holds, seconds a filter pass takes
+const HOLD = 5, PASS = 12;                           // seconds a still holds, seconds a filter pass takes (slow, so the change can be watched)
 const STEP_T = HOLD + PASS;
 const FPS_LIVE = 15;
 const INKS = STAGES.map(s => s.ink);
@@ -56,7 +56,9 @@ function updateState() {
   S.step = step;
   S.from = step % 9;
   S.to = (step + 1) % 9;
-  S.pass = u < HOLD ? 0 : ease((u - HOLD) / PASS);   // 0 = holding the still, 0..1 = filter passing
+  // 0 = holding the still, 0..1 = filter passing: an even pace with only soft starts and stops
+  const v = u < HOLD ? 0 : (u - HOLD) / PASS;
+  S.pass = u < HOLD ? 0 : 0.3 * ease(v) + 0.7 * v;
   S.vertical = step % 2 === 1;                       // alternate: horizontal bar, then vertical bar
 }
 
