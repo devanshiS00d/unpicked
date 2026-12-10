@@ -245,7 +245,7 @@ function addNuclei(sites, paths) {
     } else {
       // Dec 10: concentric rings and a centre dot, after the "fig. 01" reference
       const r = (14 + 10 * hash(i * 5.3)) * (1 - 0.5 * a);
-      for (const f of [1, 0.72, 0.46, 0.12]) {  // 0.12 = the dot
+      for (const f of NUCLEUS_RINGS) {          // the smallest ring is the dot
         const ring = [], n = f < 0.2 ? 8 : 28;
         for (let k = 0; k <= n; k++) ring.push([x + r * f * Math.cos(k / n * 6.283), y + r * f * Math.sin(k / n * 6.283)]);
         paths.push({ layer: 2, pts: ring });
@@ -274,6 +274,10 @@ function chaikin(pts, times) {                 // round the corners of a closed 
   return pts;
 }
 const RINGS = [0.99, 0.965, 0.935, 0.9, 0.86, 0.81, 0.75, 0.68];
+// AI-assisted (Claude, Dec 10 2026): plot-safe settings, set by poster.js. A pen can't
+// draw lines closer than its own width without blotting, so the poster asks for rings
+// and stitches at a fixed minimum gap (in system px) instead of the screen's tight ones.
+let MEMBRANE_GAP = null, MEMBRANE_MAX = 8, STITCH_GAP = null, STITCH_X = 3, NUCLEUS_RINGS = [1, 0.72, 0.46, 0.12];
 function addMembranes(vor, sites, paths) {
   for (let i = 0; i < sites.length; i++) {
     const [sx, sy] = sites[i];
@@ -282,9 +286,16 @@ function addMembranes(vor, sites, paths) {
     if (a > 0.45) continue;                    // past here, walls take over (see build)
     const cell = vor.cellPolygon(i);
     if (!cell) continue;
-    const n = Math.max(1, Math.round(RINGS.length * (1 - a / 0.45)));
-    for (let k = 0; k < n; k++) {
-      const f = RINGS[k];
+    let fs;
+    if (MEMBRANE_GAP) {                        // rings a fixed distance apart
+      const r = cell.reduce((m, [x, y]) => m + Math.hypot(x - sx, y - sy), 0) / cell.length;
+      const fit = Math.max(1, Math.floor(r * 0.5 / MEMBRANE_GAP));
+      const n = Math.max(1, Math.round(Math.min(MEMBRANE_MAX, fit) * (1 - a / 0.45)));
+      fs = Array.from({ length: n }, (_, k) => 1 - (k + 0.15) * MEMBRANE_GAP / r);
+    } else {
+      fs = RINGS.slice(0, Math.max(1, Math.round(RINGS.length * (1 - a / 0.45))));
+    }
+    for (const f of fs) {
       const shrunk = cell.map(([x, y]) => [sx + (x - sx) * f, sy + (y - sy) * f]);
       paths.push({ layer: 1, pts: chaikin(shrunk, 2) });
     }
@@ -320,19 +331,32 @@ function addStitches(paths) {
     const x0 = cx * GRID + pad, y0 = cy * GRID + pad;
     paths.push({ layer, pts: [[x0, y0], [x0 + sz, y0], [x0 + sz, y0 + sz], [x0, y0 + sz], [x0, y0]] });
     if (layer === 2) {
-      const c = sz / 3, s = c * 0.32;
-      for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) {
+      const c = sz / STITCH_X, s = c * 0.32;
+      for (let j = 0; j < STITCH_X; j++) for (let k = 0; k < STITCH_X; k++) {
         const mx = x0 + c * (j + 0.5), my = y0 + c * (k + 0.5);
         paths.push({ layer, pts: [[mx - s, my - s], [mx + s, my + s]] });
         paths.push({ layer, pts: [[mx - s, my + s], [mx + s, my - s]] });
       }
     } else if (layer === 1) {
-      for (let d = 5; d < sz * 2; d += 5) {    // 45 degree lines across the square
+      // diagonal hatching as one zigzag stroke (fewer pen lifts on the plotter)
+      const zig = [], g = STITCH_GAP || 5;
+      let flip = false;
+      for (let d = g; d < sz * 2; d += g) {
         const ax = Math.max(0, d - sz), bx = Math.min(d, sz);
-        paths.push({ layer, pts: [[x0 + ax, y0 + d - ax], [x0 + bx, y0 + d - bx]] });
+        const a = [x0 + ax, y0 + d - ax], b = [x0 + bx, y0 + d - bx];
+        zig.push(...(flip ? [b, a] : [a, b]));
+        flip = !flip;
       }
+      paths.push({ layer, pts: zig });
     } else {
-      for (let d = 4; d < sz; d += 4) paths.push({ layer, pts: [[x0, y0 + d], [x0 + sz, y0 + d]] });
+      const zig = [], g = STITCH_GAP || 4;     // stripes as one zigzag stroke
+      let flip = false;
+      for (let d = g; d < sz; d += g) {
+        const a = [x0, y0 + d], b = [x0 + sz, y0 + d];
+        zig.push(...(flip ? [b, a] : [a, b]));
+        flip = !flip;
+      }
+      paths.push({ layer, pts: zig });
     }
   }
 }
@@ -832,7 +856,14 @@ function buildSVG(paths, yOff) {
 }
 function stamp() { return `t${Math.floor(T)}_v${variant}`; }
 function exportSVG() {
-  const svg = buildSVG(build(), plotYOff);
+  // AI-assisted (Claude, Dec 10 2026): build this frame with plot-safe spacing
+  // (lines >= ~0.8 mm apart at 297/2160 mm per px), then restore the screen settings
+  const keep = [MEMBRANE_GAP, MEMBRANE_MAX, STITCH_GAP, STITCH_X, NUCLEUS_RINGS];
+  const mmPerPx = 297 / W;
+  MEMBRANE_GAP = 0.9 / mmPerPx; MEMBRANE_MAX = 4; STITCH_GAP = 0.8 / mmPerPx; STITCH_X = 2; NUCLEUS_RINGS = [1, 0.5, 0.12];
+  const frame = build();
+  [MEMBRANE_GAP, MEMBRANE_MAX, STITCH_GAP, STITCH_X, NUCLEUS_RINGS] = keep;
+  const svg = buildSVG(frame, plotYOff);
   download(new Blob([svg], { type: 'image/svg+xml' }), `${LASTNAME}_FinalProject_plot_${stamp()}.svg`);
 }
 function exportPNG() {
