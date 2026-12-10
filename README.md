@@ -64,6 +64,10 @@ Every SVG export is plot-ready: A3 portrait (297 × 420 mm), lines only, no fill
 3. Optional: add your name in Hershey Text (Extensions → Text → Hershey Text) on the `11 type` layer.
 4. Save as Inkscape SVG for your design file, and as Plain SVG for the plotter.
 
+## Membranes: the lattice
+
+On the screen and the poster, cell walls are drawn as a **lattice**, after the "fig. 01" reference on the mood board. A regular grid of lines is laid over the tissue and each point is pulled toward its nearest cell wall, so the lines gather into woven bands along the walls and the cell interiors stay open around each nucleus. The grid is there from the start; the cells bend it. As the machine reads, the pull relaxes and the lattice straightens into the grid. `flow.html` uses ring membranes by default for speed (`flow.html?membranes=lattice` to compare); `?membranes=rings` works on every page.
+
 ## Type
 
 The layout is set like a scientific figure: a thin frame around the system, a small header (`fig. 01 / root tip`), a ruler and stage labels up the left margin, and an ochre hairline that marks the front with its live position.

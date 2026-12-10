@@ -21,6 +21,8 @@ const GRID = 40;                             // grid spacing in px where the wea
 // AI-assisted (Claude, Dec 9 2026): the figure frame. The system draws inside it; type sits in the margins.
 const FRAME = { x0: 110, y0: 170, x1: 2160 - 110, y1: 3330 };
 const LAYERS = { 1: '#6b1f2a', 2: '#7a4a8c', 3: '#c99a2e' };  // pen 1 oxblood, pen 2 plum, pen 3 mustard
+const PERIOD = 90;                           // seconds for one loop of the thread sway and band scroll (mine, Dec 10)
+const BAND_TURNS = [5, 3, 1];                // band groups scroll 5, 3 and 1 full turns per loop, like Ikeda's data.matrix
 const BAND_Y0 = 2980, BAND_Y1 = 3290;        // the data band's zone, in px (BAND_Y0 matches TISSUE_H in nuclei.py)
 const ctx = document.getElementById('c').getContext('2d');
 
@@ -217,7 +219,7 @@ function fray(p, q, a, layer, paths, h, id) {
     const dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1;
     const reach = 60 + 160 * hash(id * 0.53 + 1.1);
     const ux = dx / len, uy = dy / len;
-    const sway = Math.sin(3 * 2 * Math.PI * t / PERIOD + 6.28 * h) * reach * 0.12;   // threads sway, 3 swings per loop
+    const sway = Math.sin(3 * 2 * Math.PI * T / PERIOD + 6.28 * h) * reach * 0.12;   // threads sway, 3 swings per loop
     paths.push({ layer, pts: [
       q,
       [q[0] + ux * reach * 0.5 + sway * 0.5, q[1] + uy * reach * 0.5 + reach * 0.1],
@@ -245,7 +247,7 @@ function addNuclei(sites, paths) {
       paths.push({ layer: 2, pts: [[px - s, py + s], [px + s, py - s]] });
     } else {
       // Dec 10: concentric rings and a centre dot, after the "fig. 01" reference
-      const r = (14 + 10 * hash(i * 5.3)) * (1 - 0.5 * a);
+      const r = (14 + 10 * hash(i * 5.3)) * (1 - 0.5 * a) * NUCLEUS_SCALE;
       for (const f of NUCLEUS_RINGS) {          // the smallest ring is the dot
         const ring = [], n = f < 0.2 ? 8 : 28;
         for (let k = 0; k <= n; k++) ring.push([x + r * f * Math.cos(k / n * 6.283), y + r * f * Math.sin(k / n * 6.283)]);
@@ -278,7 +280,7 @@ const RINGS = [0.99, 0.965, 0.935, 0.9, 0.86, 0.81, 0.75, 0.68];
 // AI-assisted (Claude, Dec 10 2026): plot-safe settings, set by poster.js. A pen can't
 // draw lines closer than its own width without blotting, so the poster asks for rings
 // and stitches at a fixed minimum gap (in system px) instead of the screen's tight ones.
-let MEMBRANE_GAP = null, MEMBRANE_MAX = 8, STITCH_GAP = null, STITCH_X = 3, NUCLEUS_RINGS = [1, 0.72, 0.46, 0.12];
+let MEMBRANE_GAP = null, MEMBRANE_MAX = 8, STITCH_GAP = null, STITCH_X = 3, NUCLEUS_RINGS = [1, 0.72, 0.46, 0.12], NUCLEUS_SCALE = 1.6;
 function addMembranes(vor, sites, paths) {
   for (let i = 0; i < sites.length; i++) {
     const [sx, sy] = sites[i];
@@ -301,6 +303,71 @@ function addMembranes(vor, sites, paths) {
       paths.push({ layer: 1, pts: chaikin(shrunk, 2) });
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// AI-assisted (Claude, Dec 10 2026): lattice membranes, after the "fig. 01"
+// reference on my mood board. A regular grid of lines is laid over the tissue and
+// every point is pulled toward its nearest cell wall, so the lines bunch into
+// dense woven bands where cells meet and open out around each nucleus. The grid
+// is there from the start: the cells bend it. As the machine reads (a rises) the
+// pull relaxes and the lattice straightens, until only walls are left (a >= 0.45).
+//   nearest wall: for the nucleus i nearest a point, the wall with neighbour j is
+//   the bisector; its distance is |sj - si| / 2 - (p - si) . n,  n = unit(sj - si)
+//   pull: d -> R (d/R)^g for d < R (R = half the gap to j), g = 1 + 1.4 * pull,
+//   never squeezing lines below 35% of their spacing (so a pen can still draw them)
+// ---------------------------------------------------------------------------
+// lattice on the screen and poster; rings in flow.html, where the lattice over the whole slide every frame is too slow
+let MEMBRANE_STYLE = new URLSearchParams(location.search).get('membranes') || (window.POSTER_MODE ? 'lattice' : 'rings');
+let LATTICE_STEP = 16, LATTICE_REGION = null; // poster/screen set the region to the reading window
+function nearestWall(del, sites, x, y, hint) {
+  // Soft minimum over the walls of the nearest cell: near a corner, both walls
+  // count, which rounds the corners off (cells read as soft and round).
+  const i = del.find(x, y, hint);
+  const [sx, sy] = sites[i];
+  const ws = [];
+  for (const j of del.neighbors(i)) {
+    const [tx, ty] = sites[j], L = Math.hypot(tx - sx, ty - sy) || 1;
+    const nx = (tx - sx) / L, ny = (ty - sy) / L;
+    ws.push({ d: L / 2 - ((x - sx) * nx + (y - sy) * ny), nx, ny, R: L / 2 });
+  }
+  if (!ws.length) return { d: 0, nx: 0, ny: 0, R: 1, i };
+  const R = Math.min(...ws.map(w => w.R)), k = R * 0.18;
+  let sum = 0, nx = 0, ny = 0;
+  const dmin = Math.min(...ws.map(w => w.d));
+  for (const w of ws) { const e = Math.exp(-(w.d - dmin) / k); sum += e; nx += w.nx * e; ny += w.ny * e; }
+  const n = Math.hypot(nx, ny) || 1;
+  return { d: dmin - k * Math.log(sum), nx: nx / n, ny: ny / n, R, i };
+}
+function addLattice(del, sites, paths) {
+  const reg = LATTICE_REGION || { x: 0, y: 0, w: W, h: BAND_Y0 - 80 };
+  const step = LATTICE_STEP, ds = Math.max(4, step * 0.4);
+  let hint = 0;
+  const pulled = (x, y) => {
+    if (y > BAND_Y0 - 80) return null;
+    const a = abstraction(x, y);
+    if (a >= 0.45) return null;
+    const pull = 1 - a / 0.45;
+    const w = nearestWall(del, sites, x, y, hint);
+    hint = w.i;
+    const band = w.R * (0.22 + 0.33 * pull);  // lattice only along the walls; cell interiors stay open
+    if (w.d >= band) return null;
+    if (w.d <= 0) return [x, y];
+    const g = 1 + 1.4 * pull;
+    const d2 = Math.max(w.d * 0.35, band * Math.pow(w.d / band, g));
+    return [x + w.nx * (w.d - d2), y + w.ny * (w.d - d2)];
+  };
+  const trace = (fixed, from, to, horizontal) => {
+    let line = [];
+    for (let v = from; v <= to; v += ds) {
+      const p = horizontal ? pulled(v, fixed) : pulled(fixed, v);
+      if (p) line.push(p);
+      else { if (line.length > 1) paths.push({ layer: 1, pts: line }); line = []; }
+    }
+    if (line.length > 1) paths.push({ layer: 1, pts: line });
+  };
+  for (let y = Math.ceil(reg.y / step) * step; y <= reg.y + reg.h; y += step) trace(y, reg.x, reg.x + reg.w, true);
+  for (let x = Math.ceil(reg.x / step) * step; x <= reg.x + reg.w; x += step) trace(x, reg.y, reg.y + reg.h, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -442,11 +509,13 @@ function addBand(paths) {
   const nRows = groups.reduce((n, g) => n + g.length, 0);
   const rowH = (BAND_Y1 - BAND_Y0 - gap * (groups.length - 1)) / nRows;
   let y = BAND_Y0;
-  BAND_GROUPS.forEach((rows, g) => {
+  // (Dec 10, merge fix: my scrolling rows on top of the feature-map rows. Rows are
+  // arrays now, so they rotate with concat, not string +.)
+  groups.forEach((rows, g) => {
     for (const row0 of rows) {
       const n = row0.length;
-      const k = Math.floor(t * n * BAND_TURNS[g] / PERIOD) % n;          // columns scrolled so far
-      const row = row0.slice(k) + row0.slice(0, k);
+      const k = Math.floor(T * n * BAND_TURNS[g % BAND_TURNS.length] / PERIOD) % n;   // columns scrolled so far
+      const row = row0.slice(k).concat(row0.slice(0, k));
       const cw = (x1 - x0) / n;
       let c = 0;
       while (c < row.length) {
@@ -502,7 +571,8 @@ function build() {
       paths.push({ layer, pts: [p, mid, q] });
     }
   }
-  addMembranes(vor, sites, paths);
+  if (MEMBRANE_STYLE === 'lattice') addLattice(del, sites, paths);
+  else addMembranes(vor, sites, paths);
   addStitches(paths);
   addNuclei(sites, paths);
   addThreads(sites, paths);

@@ -161,7 +161,9 @@ const PEN_MM = 0.4;
 const MM_PER_PX = PANEL / WIN.size;
 MEMBRANE_GAP = 0.9 / MM_PER_PX; MEMBRANE_MAX = 4;
 STITCH_GAP = 0.8 / MM_PER_PX; STITCH_X = 2;
-NUCLEUS_RINGS = [1, 0.5, 0.12];
+NUCLEUS_RINGS = [1, 0.62, 0.26, 0.08]; NUCLEUS_SCALE = 1.9;   // bigger nuclei, rings ~1 mm apart
+LATTICE_STEP = 1.1 / MM_PER_PX;                 // lattice lines 1.1 mm apart before the cells pull them
+LATTICE_REGION = { x: WIN.x - 20, y: WIN.y - 20, w: WIN.size + 40, h: WIN.size + 40 };
 STITCH_CURVE = a => (4 * a * (1 - a)) ** 2 * 0.55;   // sparser than the old flow: peaks at stage 5
 function ready() { return slide && slide.img && slide.mosaicIdx; }
 function posterFileName() { return `${LASTNAME}_FinalProject_poster_${slide.name.replace(' ', '_')}_v${variant}.svg`; }
