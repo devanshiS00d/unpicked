@@ -50,13 +50,19 @@ Open `poster.html` (double-click it). It runs the same system nine times with th
 
 Layers: `grid` (faint reference grid and panel outlines), `stage1` … `stage9` (one pen each), `type`. Variations: `poster.html?slide=1` (stem section), `&variant=3`, `&x=580&y=700&size=1000` (the window into the slide, in px).
 
-## A3 plot workflow (single frame from the screen)
+## Plotting
 
-1. Pause on a moment you like, move the dashed A3 window with ↑ / ↓, and press **S**.
-2. Open the SVG in Inkscape. It has layers `pen1` (oxblood), `pen2` (plum) and `pen3` (mustard). Strokes are merged and ordered to cut pen travel, and everything is clipped to a 12 mm margin.
-3. The bitmap title is already on its own `type` layer: outlined blocks hatched at pen spacing, so they plot solid. For any other text (the subtitle, your name), use single-line text (Extensions → Text → Hershey Text) on its own layer, then save as plain SVG.
+Every SVG export is plot-ready: A3 portrait (297 × 420 mm), lines only, no fills, no images, no live text (DM Sans is converted to outlines), at least 17 mm margins.
 
-The screen uses the slide image, colour and motion. The plot is line-only: a frozen frame of the same system, cut through an A3 window.
+**Plot-safe by design.** A 0.4 mm pen can't draw lines closer than its own width without blotting, so exports use wider spacing than the screen: membrane rings 0.9 mm apart (at most 4 per cell), nuclei as 2 rings and a dot, stitch hatching 0.8 mm apart, cross-stitch 2 × 2. Strokes under 0.3 mm are dropped. Hatching is drawn as zigzags (one stroke per square) and strokes are merged and ordered to cut pen travel. About 9,000 strokes, 65–80 m of line: roughly an hour on an AxiDraw-style plotter.
+
+**Layers are numbered in plotting order**, one pen each: `1 grid`, `2 stage 1 cells` … `10 stage 9 data`, `11 type`. AxiDraw can plot a single layer by its number. With fewer pens, plot several layers with the same pen: for example reds (2–4), ochres (5–7), blues (8–10).
+
+**Design file (Inkscape):**
+1. Open the SVG. Check the Layers panel (Layer → Layers and Objects): 11 layers.
+2. Hide every layer except one and confirm it's the pen you expect.
+3. Optional: add your name in Hershey Text (Extensions → Text → Hershey Text) on the `11 type` layer.
+4. Save as Inkscape SVG for your design file, and as Plain SVG for the plotter.
 
 ## Type
 
