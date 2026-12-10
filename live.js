@@ -240,8 +240,12 @@ function drawLive(byInk) {
   drawTitleAt(bx + pad, ty + 86, 24);
   txt('what a machine keeps', bx + bw - pad, ty + 140, 50, 500, TYPE_INK, 'right');
   txt('when it reads a living thing', bx + bw - pad, ty + 204, 50, 500, TYPE_INK, 'right');
-  txt(`${slide.name}  ·  ${slide.base.length} nuclei  ·  voronoi cells, lattice membranes, convolution kernels, stitched grid  ·  v${variant}`,
-      bx + bw - pad, ty + 262, 22, 400, muted, 'right');
+  // info on its own row at the bottom of the box, so it never runs into the title
+  const iy = by + bh - 34;
+  ctx.strokeStyle = TYPE_INK; ctx.globalAlpha = 0.35; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(bx + pad, iy - 40); ctx.lineTo(bx + bw - pad, iy - 40); ctx.stroke(); ctx.globalAlpha = 1;
+  txt(`${slide.name}  ·  ${slide.base.length} nuclei`, bx + pad, iy, 24, 400, muted);
+  txt(`voronoi cells  ·  lattice membranes  ·  convolution kernels  ·  stitched grid  ·  v${variant}`, bx + bw - pad, iy, 24, 400, muted, 'right');
 }
 
 // ---------------------------------------------------------------------------
