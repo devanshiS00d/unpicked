@@ -11,7 +11,7 @@ Writes:
 Use slides at least ~1500 px wide. The screen is 4K, so small images look soft.
 """
 # AI-assisted (Claude, Dec 9 2026): multi-slide support, image export, --demo,
-# and the output path fix. Nuclei detection (steps 2-3) is unchanged.
+# the output path fix, and stain detection that works beyond hematoxylin (Dec 9).
 import base64
 import io as pyio
 import json
@@ -20,9 +20,9 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
-from skimage import color, feature, filters, io
+from skimage import feature, filters, io
 
-W, TISSUE_H = 2160, 3060   # tissue area of the poster (must match W and BAND_Y0 in sketch.js)
+W, TISSUE_H = 2160, 2980   # tissue area of the poster (must match W and BAND_Y0 in sketch.js)
 MAX_NUCLEI = 1200          # keep the strongest peaks only
 IMG_MAX_W = 1200           # image width stored for the screen (keeps tissue.js small)
 
@@ -46,16 +46,22 @@ def crop_to_tissue(img):
 
 def find_nuclei(img):
     h, w = img.shape[:2]
-    # Separate the stains. Channel 0 is hematoxylin, the purple/blue that colours nuclei.
-    hema = color.rgb2hed(img)[..., 0]
-    hema = filters.gaussian(hema, sigma=max(1, w / 1000))  # each nucleus becomes one smooth bump
-    # Each nucleus is a local peak in that channel
+    rgb = img.astype(float) / 255
+    # Stain strength = how much green light is absorbed. Hematoxylin purple, eosin pink,
+    # safranin magenta and red all absorb green; pale cytoplasm and bright gaps do not.
+    stain = 1 - rgb[..., 1]
+    # Ignore the black around a microscope's circular view (dark and grey, not stained)
+    lum = rgb.mean(axis=2)
+    sat = rgb.max(axis=2) - rgb.min(axis=2)
+    stain[(lum < 0.3) & (sat < 0.25)] = 0
+    stain = filters.gaussian(stain, sigma=max(1.5, w / 160))   # each nucleus becomes one smooth bump
+    # Each nucleus is a local peak
     peaks = feature.peak_local_max(
-        hema,
-        min_distance=max(3, w // 90),          # nuclei can't sit closer than this
-        threshold_rel=0.25,                    # ignore faint peaks
+        stain,
+        min_distance=max(3, w // 70),          # nuclei can't sit closer than this
+        threshold_rel=0.3,                     # ignore faint peaks
     )
-    strength = hema[peaks[:, 0], peaks[:, 1]]
+    strength = stain[peaks[:, 0], peaks[:, 1]]
     order = np.argsort(strength)[::-1][:MAX_NUCLEI]
     return peaks[order]
 

@@ -19,7 +19,7 @@ if (typeof d3 === 'undefined') {
 const W = 2160, H = 3840;                    // 4K portrait canvas
 const GRID = 60;                             // grid spacing in px where the weave is fully digital
 const LAYERS = { 1: '#6b1f2a', 2: '#7a4a8c', 3: '#c99a2e' };  // pen 1 oxblood, pen 2 plum, pen 3 mustard
-const BAND_Y0 = 3060, BAND_Y1 = 3400;        // the data band's zone, in px
+const BAND_Y0 = 2980, BAND_Y1 = 3290;        // the data band's zone, in px (BAND_Y0 matches TISSUE_H in nuclei.py)
 const ctx = document.getElementById('c').getContext('2d');
 
 // AI-assisted (Claude, Dec 9 2026): settings for motion, slides and export
@@ -404,18 +404,25 @@ function drawLines(paths) {
 }
 
 // ---------------------------------------------------------------------------
-// AI-assisted (Claude, Dec 9 2026): signage type. Big title for across the
-// room, stage labels that follow the front, and a live readout for close up.
+// AI-assisted (Claude, Dec 9 2026): signage type. All lowercase DM Sans, to
+// match the mood board. Stage labels follow the front; a live readout rewards
+// a close look.
 // ---------------------------------------------------------------------------
-const SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-const MONO = '"IBM Plex Mono", "SF Mono", Menlo, Consolas, "Courier New", monospace';
+const SANS = '"DM Sans", "Helvetica Neue", Arial, sans-serif';
+// fonts/dm-sans.js holds the font as data, because Chrome won't load a font file from disk
+function loadFonts() {
+  if (typeof DM_SANS_400 === 'undefined') return Promise.resolve();
+  const faces = [[DM_SANS_400, '400'], [DM_SANS_500, '500']].map(([src, weight]) =>
+    new FontFace('DM Sans', `url(${src})`, { weight }).load().then(f => document.fonts.add(f)));
+  return Promise.all(faces).catch(e => console.warn('DM Sans failed to load', e));
+}
 function label(text, x, y) {                  // right-aligned tag on a paper chip
-  ctx.font = `500 54px ${MONO}`;
+  ctx.font = `500 56px ${SANS}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   const w = ctx.measureText(text).width;
   ctx.fillStyle = PAPER;
-  ctx.fillRect(x - w - 24, y - 42, w + 48, 84);
+  ctx.fillRect(x - w - 26, y - 44, w + 52, 88);
   ctx.fillStyle = LAYERS[1];
   ctx.fillText(text, x, y);
 }
@@ -423,32 +430,75 @@ function clock(t) {
   const s = Math.floor(t);
   return [s / 3600, (s / 60) % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, '0')).join(':');
 }
+
+// ---------------------------------------------------------------------------
+// AI-assisted (Claude, Dec 9 2026): bitmap title. My own pixel letters, drawn
+// as blocks on a grid like the reference "g" on my mood board. Rows 0-1 are
+// ascenders, 2-6 the x-height, 7-8 descenders. Every few seconds a handful of
+// blocks are "unpicked" to outlines, so the title is being read too.
+// ---------------------------------------------------------------------------
+const GLYPHS = {
+  u: [2, ['X...X', 'X...X', 'X...X', 'X..XX', '.XX.X']],
+  n: [2, ['X.XX.', 'XX..X', 'X...X', 'X...X', 'X...X']],
+  p: [2, ['X.XX.', 'XX..X', 'X...X', 'XX..X', 'X.XX.', 'X....', 'X....']],
+  i: [0, ['X', '.', 'X', 'X', 'X', 'X', 'X']],
+  c: [2, ['.XXX.', 'X...X', 'X....', 'X...X', '.XXX.']],
+  k: [0, ['X...', 'X...', 'X..X', 'X.X.', 'XX..', 'X.X.', 'X..X']],
+  e: [2, ['.XXX.', 'X...X', 'XXXXX', 'X....', '.XXX.']],
+  d: [0, ['....X', '....X', '.XX.X', 'X..XX', 'X...X', 'X..XX', '.XX.X']],
+};
+// Block positions (in block units) for a word
+function bitmapBlocks(word) {
+  const out = [];
+  let col = 0;
+  for (const ch of word) {
+    const [top, rows] = GLYPHS[ch];
+    rows.forEach((row, r) => [...row].forEach((v, c) => { if (v === 'X') out.push([col + c, top + r]); }));
+    col += rows[0].length + 1;               // one empty column between letters
+  }
+  return out;
+}
+const TITLE = bitmapBlocks('unpicked');
+const TB = 40, TX = 90, TY = 3410;            // block size and top-left of the title, in px
+function drawTitle() {
+  const beat = Math.floor(T / 2.5);
+  ctx.fillStyle = LAYERS[1];
+  ctx.strokeStyle = LAYERS[1];
+  ctx.lineWidth = 4;
+  TITLE.forEach(([c, r], i) => {
+    const x = TX + c * TB + TB * 0.07, y = TY + r * TB + TB * 0.07, s = TB * 0.86;
+    ctx.beginPath();
+    ctx.roundRect(x, y, s, s, TB * 0.16);
+    if (hash(i * 9.1 + beat * 0.77) < 0.05) ctx.stroke();   // unpicked block
+    else ctx.fill();
+  });
+}
+
 function drawType(nNuclei) {
   const f = frontY(T);
-  label('01 TISSUE', W - 90, 150);
-  label('02 UNPICKED', W - 90, Math.max(420, f - 420));
-  label('03 REWOVEN', W - 90, Math.min(BAND_Y0 - 200, f + 480));
-  label('04 DATA', W - 90, BAND_Y0 - 70);
+  label('01 tissue', W - 90, 150);
+  label('02 unpicked', W - 90, Math.max(420, f - 420));
+  label('03 rewoven', W - 90, Math.min(BAND_Y0 - 200, f + 480));
+  label('04 data', W - 90, BAND_Y0 - 70);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = '#3b2620';
-  ctx.font = `400 56px ${SANS}`;
-  ctx.fillText('human tissue, consumed by a neural network and rewoven as data', 90, 3490);
-  ctx.fillStyle = LAYERS[1];
-  ctx.font = `700 290px ${SANS}`;
-  ctx.fillText('UNPICKED', 70, 3760);
+  ctx.font = `400 54px ${SANS}`;
+  ctx.fillText('living tissue, consumed by a neural network and rewoven as data', 90, 3365);
+  drawTitle();
 
-  ctx.font = `400 28px ${MONO}`;
+  ctx.textAlign = 'right';
+  ctx.font = `400 28px ${SANS}`;
   ctx.fillStyle = '#6b6a4a';
   const scanRow = String(Math.floor(T * 2) % FR).padStart(3, '0');
-  ctx.fillText(`${slide.name.toUpperCase()} · ${nNuclei} NUCLEI · KERNELS EDGE-V EDGE-H BLOB · `
-    + `SCAN ${scanRow}/${FR} · T+${clock(T)} · V${variant}`, 90, 3815);
+  ctx.fillText(`${slide.name.toLowerCase()} · ${nNuclei} nuclei · kernels edge-v edge-h blob`, W - 90, 3760);
+  ctx.fillText(`scan ${scanRow}/${FR} · t+${clock(T)} · v${variant}`, W - 90, 3805);
 }
 
 // AI-assisted (Claude, Dec 9 2026): the A3 window, shown while curating
-let plotYOff = 450;
-const PLOT_H_PX = 420 * W / 297;               // A3 height in screen px
+let plotYOff = 700;                            // default window: includes the data band
+const PLOT_H_PX = (420 - 12 - 9 * 4.2 - 8) * W / 297;  // tissue part of the A3 sheet, in screen px
 function drawPlotWindow() {
   ctx.save();
   ctx.strokeStyle = '#000';
@@ -551,6 +601,8 @@ function download(blob, name) {
 // (Dec 9: exports the current frozen moment, with nuclei, and names the file.)
 function buildSVG(paths, yOff) {
   const s = 297 / W, M = 12;                      // px to mm, and margin in mm
+  const TB_MM = 4.2, TITLE_H = 9 * TB_MM;         // bitmap title at the foot of the sheet (Dec 9)
+  const CLIP_Y1 = 420 - M - TITLE_H - 8;          // the tissue window stops above it
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="297mm" height="420mm" viewBox="0 0 297 420">`;
   svg += `<!-- Unpicked | slide: ${slide.name} | t=${T.toFixed(1)}s | variant ${variant} | window y=${yOff}px -->`;
   for (const L of [1, 2, 3]) {
@@ -560,7 +612,7 @@ function buildSVG(paths, yOff) {
       if (p.layer !== L) continue;
       const mm = p.pts.map(([x, y]) => [x * s, (y - yOff) * s]);
       for (let k = 0; k < mm.length - 1; k++) {
-        const c = clipSeg(mm[k], mm[k + 1], M, M, 297 - M, 420 - M);
+        const c = clipSeg(mm[k], mm[k + 1], M, M, 297 - M, CLIP_Y1);
         if (c && Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]) > 0.05) segs.push(c);
       }
     }
@@ -573,6 +625,17 @@ function buildSVG(paths, yOff) {
     }
     svg += `</g>`;
   }
+  // AI-assisted (Claude, Dec 9 2026): the title on its own layer. Each block is
+  // an outlined square filled with hatching at pen spacing, so it plots solid.
+  svg += `<g id="type" inkscape:groupmode="layer" inkscape:label="type" fill="none" stroke="${LAYERS[1]}" stroke-width="0.4" stroke-linecap="round">`;
+  const ty = 420 - M - TITLE_H, inset = TB_MM * 0.07, size = TB_MM * 0.86;
+  for (const [c, r] of TITLE) {
+    const x = M + c * TB_MM + inset, y = ty + r * TB_MM + inset;
+    let d = `M${x.toFixed(2)} ${y.toFixed(2)} h${size.toFixed(2)} v${size.toFixed(2)} h${(-size).toFixed(2)} Z`;
+    for (let k = 0.45; k < size; k += 0.45) d += ` M${x.toFixed(2)} ${(y + k).toFixed(2)} h${size.toFixed(2)}`;
+    svg += `<path d="${d}"/>`;
+  }
+  svg += `</g>`;
   return svg + `</svg>`;
 }
 function stamp() { return `t${Math.floor(T)}_v${variant}`; }
@@ -627,4 +690,4 @@ document.getElementById('save').onclick = exportSVG;
 document.getElementById('png').onclick = exportPNG;
 
 setSlide(0);
-requestAnimationFrame(frame);
+loadFonts().then(() => requestAnimationFrame(frame));

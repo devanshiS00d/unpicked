@@ -1,6 +1,6 @@
 # Unpicked
 
-Human tissue, consumed by a neural network and rewoven as data.
+Living tissue, consumed by a neural network and rewoven as data.
 
 A generative signage piece for a vertical 4K screen (2160 × 3840) with an A3 pen-plotter output from the same system. It's built in plain HTML, Canvas and JavaScript and runs from a local file, with no server or build step.
 
@@ -12,10 +12,10 @@ The poster reads top to bottom like Georg Nees's *Schotter* (1968), but each ste
 
 | Stage | What happens | Pen |
 |---|---|---|
-| 01 TISSUE | the real slide, Voronoi cell walls around its detected nuclei, hatched nuclei | 1 oxblood, 2 plum |
-| 02 UNPICKED | slide breaks into palette squares; walls vanish, dash or droop | 1 oxblood |
-| 03 REWOVEN | walls snap to a 60 px grid with elbow routing; nuclei become X stitches | 2 plum |
-| 04 DATA | 3 kernels × 10 channels; a stroke marks a channel firing | 3 mustard |
+| 01 tissue | the real slide, Voronoi cell walls around its detected nuclei, hatched nuclei | 1 oxblood, 2 plum |
+| 02 unpicked | slide breaks into palette squares; walls vanish, dash or droop | 1 oxblood |
+| 03 rewoven | walls snap to a 60 px grid with elbow routing; nuclei become X stitches | 2 plum |
+| 04 data | 3 kernels × 10 channels; a stroke marks a channel firing | 3 mustard |
 
 ## Run it
 
@@ -39,7 +39,7 @@ URL options for curating: `index.html?t=120&variant=3&paused`.
 ```
 python -m venv .venv && source .venv/bin/activate
 pip install numpy pillow scikit-image
-python nuclei.py data/raw/muscle.jpg data/raw/skin.jpg data/raw/nerve.jpg
+python nuclei.py data/raw/root_tip.png data/raw/stem_section.jpg
 ```
 
 This writes `data/tissue.js` (each slide's image, name and nuclei) and check images in `data/preview/`. `data/raw/` is git-ignored, so keep your originals there. Use slides at least ~1500 px wide, because the screen is 4K. `python nuclei.py --demo` rebuilds the demo slide.
@@ -48,18 +48,24 @@ This writes `data/tissue.js` (each slide's image, name and nuclei) and check ima
 
 1. Pause on a moment you like, move the dashed A3 window with ↑ / ↓, and press **S**.
 2. Open the SVG in Inkscape. It has layers `pen1` (oxblood), `pen2` (plum) and `pen3` (mustard). Strokes are merged and ordered to cut pen travel, and everything is clipped to a 12 mm margin.
-3. Add type as single-line text (Extensions → Text → Hershey Text) on its own layer, then save as plain SVG.
+3. The bitmap title is already on its own `type` layer: outlined blocks hatched at pen spacing, so they plot solid. For any other text (the subtitle, your name), use single-line text (Extensions → Text → Hershey Text) on its own layer, then save as plain SVG.
 
 The screen uses the slide image, colour and motion. The plot is line-only: a frozen frame of the same system, cut through an A3 window.
+
+## Type
+
+All text is lowercase DM Sans, to match the mood board. The title `unpicked` is a bitmap face I drew on a grid of blocks (see `GLYPHS` in `sketch.js`), after the pixel "g" on the mood board. Every few seconds a few of its blocks are unpicked to outlines. DM Sans is embedded in `fonts/dm-sans.js` because Chrome won't load a font file from a page opened from disk.
 
 ## Files
 
 - `index.html`, `style.css`, `sketch.js`: the piece (screen and SVG export)
 - `nuclei.py`: slide prep (nuclei detection and image packing)
 - `data/tissue.js`: generated slide data
+- `fonts/dm-sans.js`: DM Sans 400/500 (SIL Open Font License, `fonts/DM-Sans-OFL.txt`)
 - `libs/d3-delaunay.min.js`: Voronoi (d3-delaunay v6, ISC license)
 
 ## Credits
 
-- Demo slide: colonic glands, IHC (FHL2/DAB) with hematoxylin. Center for Microscopy and Molecular Imaging (CMMI), distributed with scikit-image; "no known copyright restrictions".
+- Slides: plant root tip (longitudinal section) and stem cross-section, stained micrographs I chose for the piece. *Add their sources here before submitting.*
+- `python nuclei.py --demo` slide: colonic glands, IHC with hematoxylin. Center for Microscopy and Molecular Imaging (CMMI), via scikit-image; "no known copyright restrictions".
 - AI-assisted code is marked in the source with `AI-assisted (Claude, <date>)` or `adapted from Claude`.
