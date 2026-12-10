@@ -54,6 +54,9 @@ The screen uses the slide image, colour and motion. The plot is line-only: a fro
 
 ## Type
 
+The layout is set like a scientific figure: a thin frame around the system, a small header (`fig. 01 / root tip`), a ruler and stage labels up the left margin, and an ochre hairline that marks the front with its live position.
+
+
 All text is lowercase DM Sans, to match the mood board. The title `unpicked` is a bitmap face I drew on a grid of blocks (see `GLYPHS` in `sketch.js`), after the pixel "g" on the mood board. Every few seconds a few of its blocks are unpicked to outlines. DM Sans is embedded in `fonts/dm-sans.js` because Chrome won't load a font file from a page opened from disk.
 
 ## Files

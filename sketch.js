@@ -17,7 +17,9 @@ if (typeof d3 === 'undefined') {
 }
 
 const W = 2160, H = 3840;                    // 4K portrait canvas
-const GRID = 60;                             // grid spacing in px where the weave is fully digital
+const GRID = 40;                             // grid spacing in px where the weave is fully digital (finer, Dec 9)
+// AI-assisted (Claude, Dec 9 2026): the figure frame. The system draws inside it; type sits in the margins.
+const FRAME = { x0: 110, y0: 170, x1: 2160 - 110, y1: 3330 };
 const LAYERS = { 1: '#6b1f2a', 2: '#7a4a8c', 3: '#c99a2e' };  // pen 1 oxblood, pen 2 plum, pen 3 mustard
 const BAND_Y0 = 2980, BAND_Y1 = 3290;        // the data band's zone, in px (BAND_Y0 matches TISSUE_H in nuclei.py)
 const ctx = document.getElementById('c').getContext('2d');
@@ -236,7 +238,7 @@ function addNuclei(sites, paths) {
       paths.push({ layer: 2, pts: [[px - s, py - s], [px + s, py + s]] });
       paths.push({ layer: 2, pts: [[px - s, py + s], [px + s, py - s]] });
     } else {
-      const r = (10 + 9 * hash(i * 5.3)) * (1 - 0.5 * a);
+      const r = (7 + 6 * hash(i * 5.3)) * (1 - 0.5 * a);
       const ring = [];
       for (let k = 0; k <= 14; k++) ring.push([x + r * Math.cos(k / 14 * 6.283), y + r * Math.sin(k / 14 * 6.283)]);
       paths.push({ layer: 2, pts: ring });
@@ -265,7 +267,7 @@ function bandRows() {
 }
 function addBand(paths) {
   const groups = bandRows();
-  const x0 = 90, x1 = W - 90, gap = 18;        // gap separates the layers
+  const x0 = FRAME.x0 + 40, x1 = FRAME.x1 - 40, gap = 18;  // gap separates the layers
   const nRows = groups.reduce((n, g) => n + g.length, 0);
   const rowH = (BAND_Y1 - BAND_Y0 - gap * (groups.length - 1)) / nRows;
   let y = BAND_Y0;
@@ -392,7 +394,7 @@ function drawLines(paths) {
   ctx.lineJoin = 'round';
   for (const layer of [1, 2, 3]) {           // one pen colour at a time
     ctx.beginPath();
-    ctx.lineWidth = layer === 3 ? 6 : 3;       // data band heavier so it reads from across the room
+    ctx.lineWidth = layer === 3 ? 3.5 : 2;     // fine lines; the data band slightly heavier
     ctx.strokeStyle = LAYERS[layer];
     for (const path of paths) {
       if (path.layer !== layer) continue;
@@ -415,16 +417,6 @@ function loadFonts() {
   const faces = [[DM_SANS_400, '400'], [DM_SANS_500, '500']].map(([src, weight]) =>
     new FontFace('DM Sans', `url(${src})`, { weight }).load().then(f => document.fonts.add(f)));
   return Promise.all(faces).catch(e => console.warn('DM Sans failed to load', e));
-}
-function label(text, x, y) {                  // right-aligned tag on a paper chip
-  ctx.font = `500 56px ${SANS}`;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  const w = ctx.measureText(text).width;
-  ctx.fillStyle = PAPER;
-  ctx.fillRect(x - w - 26, y - 44, w + 52, 88);
-  ctx.fillStyle = LAYERS[1];
-  ctx.fillText(text, x, y);
 }
 function clock(t) {
   const s = Math.floor(t);
@@ -459,7 +451,7 @@ function bitmapBlocks(word) {
   return out;
 }
 const TITLE = bitmapBlocks('unpicked');
-const TB = 40, TX = 90, TY = 3410;            // block size and top-left of the title, in px
+const TB = 30, TX = FRAME.x0, TY = 3455;      // block size and top-left of the title, in px
 function drawTitle() {
   const beat = Math.floor(T / 2.5);
   ctx.fillStyle = LAYERS[1];
@@ -474,31 +466,76 @@ function drawTitle() {
   });
 }
 
-function drawType(nNuclei) {
-  const f = frontY(T);
-  label('01 tissue', W - 90, 150);
-  label('02 unpicked', W - 90, Math.max(420, f - 420));
-  label('03 rewoven', W - 90, Math.min(BAND_Y0 - 200, f + 480));
-  label('04 data', W - 90, BAND_Y0 - 70);
-
-  ctx.textAlign = 'left';
+// AI-assisted (Claude, Dec 9 2026): figure-style type, after the "fig. 01"
+// reference on my mood board. Small lowercase labels in the margins, a ruler
+// down the left edge, and a hairline marking the front with its live value.
+function small(text, x, y, align = 'left', size = 24, color = '#6b6a4a') {
+  ctx.font = `400 ${size}px ${SANS}`;
+  ctx.textAlign = align;
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#3b2620';
-  ctx.font = `400 54px ${SANS}`;
-  ctx.fillText('living tissue, consumed by a neural network and rewoven as data', 90, 3365);
-  drawTitle();
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+function drawType(nNuclei) {
+  const f = frontY(T), ink = '#3b2620';
+  // frame
+  ctx.strokeStyle = ink; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5;
+  ctx.strokeRect(FRAME.x0, FRAME.y0, FRAME.x1 - FRAME.x0, FRAME.y1 - FRAME.y0);
+  ctx.globalAlpha = 1;
 
-  ctx.textAlign = 'right';
-  ctx.font = `400 28px ${SANS}`;
-  ctx.fillStyle = '#6b6a4a';
+  // header
+  small(`fig. 0${slideIndex + 1}  /  `, FRAME.x0, FRAME.y0 - 40, 'left', 26, ink);
+  const w0 = ctx.measureText(`fig. 0${slideIndex + 1}  /  `).width;
+  small(slide.name.toLowerCase(), FRAME.x0 + w0, FRAME.y0 - 40, 'left', 26, LAYERS[1]);
+  small('tissue  /  representation  /  data', FRAME.x1, FRAME.y0 - 40, 'right', 26, ink);
+
+  // left ruler: a tick every 120 px, longer every 600
+  ctx.strokeStyle = ink; ctx.globalAlpha = 0.45; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let y = FRAME.y0; y <= FRAME.y1; y += 120) {
+    const long = (y - FRAME.y0) % 600 === 0;
+    ctx.moveTo(FRAME.x0 - (long ? 34 : 18), y); ctx.lineTo(FRAME.x0 - 6, y);
+  }
+  ctx.stroke(); ctx.globalAlpha = 1;
+
+  // stage labels, written up the left margin
+  const stages = [
+    ['01 tissue', (FRAME.y0 + f - 500) / 2],
+    ['02 unpicked', f - 220],
+    ['03 rewoven', Math.min(BAND_Y0 - 260, f + 420)],
+    ['04 data', (BAND_Y0 + BAND_Y1) / 2],
+  ];
+  for (const [text, y] of stages) {
+    ctx.save();
+    ctx.translate(FRAME.x0 - 52, Math.max(FRAME.y0 + 120, y));
+    ctx.rotate(-Math.PI / 2);
+    small(text, 0, 0, 'center', 22, ink);
+    ctx.restore();
+  }
+
+  // the front: a hairline with a dot and its live position
+  ctx.strokeStyle = LAYERS[3]; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(FRAME.x0, f); ctx.lineTo(FRAME.x1 + 14, f); ctx.stroke();
+  ctx.fillStyle = LAYERS[3];
+  ctx.beginPath(); ctx.arc(FRAME.x1 + 22, f, 8, 0, 6.283); ctx.fill();
+  ctx.font = `500 22px ${SANS}`;
+  const tag = `front held  /  y ${Math.round(f)}`, tw = ctx.measureText(tag).width;
+  ctx.fillStyle = PAPER; ctx.fillRect(FRAME.x1 - tw - 22, f - 42, tw + 16, 32);
+  small(tag, FRAME.x1 - 14, f - 18, 'right', 22, LAYERS[3]);
+
+  // footer: subtitle, bitmap title, readout
+  small('living tissue, consumed by a neural network and rewoven as data', FRAME.x0, 3405, 'left', 32, ink);
+  drawTitle();
   const scanRow = String(Math.floor(T * 2) % FR).padStart(3, '0');
-  ctx.fillText(`${slide.name.toLowerCase()} · ${nNuclei} nuclei · kernels edge-v edge-h blob`, W - 90, 3760);
-  ctx.fillText(`scan ${scanRow}/${FR} · t+${clock(T)} · v${variant}`, W - 90, 3805);
+  small(`${nNuclei} nuclei  /  kernels edge-v, edge-h, blob`, FRAME.x1, 3480, 'right');
+  small(`scan ${scanRow} of ${FR}  /  t+${clock(T)}  /  v${variant}`, FRAME.x1, 3518, 'right');
+  small('generative system, html canvas, 2026', FRAME.x1, 3700, 'right');
 }
 
 // AI-assisted (Claude, Dec 9 2026): the A3 window, shown while curating
 let plotYOff = 700;                            // default window: includes the data band
-const PLOT_H_PX = (420 - 12 - 9 * 4.2 - 8) * W / 297;  // tissue part of the A3 sheet, in screen px
+const TB_MM = 3.4;                             // title block size on the A3, in mm
+const PLOT_H_PX = (420 - 12 - 9 * TB_MM - 8) * W / 297;  // tissue part of the A3 sheet, in screen px
 function drawPlotWindow() {
   ctx.save();
   ctx.strokeStyle = '#000';
@@ -511,8 +548,11 @@ function drawPlotWindow() {
 function draw(paths, forExport = false) {
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, W, H);
+  ctx.save();                                  // the system stays inside the frame
+  ctx.beginPath(); ctx.rect(FRAME.x0, FRAME.y0, FRAME.x1 - FRAME.x0, FRAME.y1 - FRAME.y0); ctx.clip();
   drawImages();
   drawLines(paths);
+  ctx.restore();
   drawType(slide.base.length);
   if (SLIDES.length > 1) {                     // fade through paper between slides
     const local = T % SLIDE_SECONDS;
@@ -601,7 +641,7 @@ function download(blob, name) {
 // (Dec 9: exports the current frozen moment, with nuclei, and names the file.)
 function buildSVG(paths, yOff) {
   const s = 297 / W, M = 12;                      // px to mm, and margin in mm
-  const TB_MM = 4.2, TITLE_H = 9 * TB_MM;         // bitmap title at the foot of the sheet (Dec 9)
+  const TITLE_H = 9 * TB_MM;                      // bitmap title at the foot of the sheet (Dec 9)
   const CLIP_Y1 = 420 - M - TITLE_H - 8;          // the tissue window stops above it
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="297mm" height="420mm" viewBox="0 0 297 420">`;
   svg += `<!-- Unpicked | slide: ${slide.name} | t=${T.toFixed(1)}s | variant ${variant} | window y=${yOff}px -->`;
@@ -628,6 +668,7 @@ function buildSVG(paths, yOff) {
   // AI-assisted (Claude, Dec 9 2026): the title on its own layer. Each block is
   // an outlined square filled with hatching at pen spacing, so it plots solid.
   svg += `<g id="type" inkscape:groupmode="layer" inkscape:label="type" fill="none" stroke="${LAYERS[1]}" stroke-width="0.4" stroke-linecap="round">`;
+  svg += `<path d="M${M} ${M} H${297 - M} V${CLIP_Y1} H${M} Z"/>`;   // frame around the tissue window
   const ty = 420 - M - TITLE_H, inset = TB_MM * 0.07, size = TB_MM * 0.86;
   for (const [c, r] of TITLE) {
     const x = M + c * TB_MM + inset, y = ty + r * TB_MM + inset;
