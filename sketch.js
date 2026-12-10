@@ -798,7 +798,7 @@ function draw(paths, forExport = false) {
   ctx.fillRect(0, 0, W, H);
   ctx.save();                                  // the system stays inside the frame
   ctx.beginPath(); ctx.rect(FRAME.x0, FRAME.y0, FRAME.x1 - FRAME.x0, FRAME.y1 - FRAME.y0); ctx.clip();
-  drawImages();
+  if (params.has('photo')) drawImages();       // clean line version by default (Dec 10); ?photo shows the slide and mosaic
   drawLines(paths);
   drawPulses();
   ctx.restore();

@@ -24,11 +24,6 @@ let hero = null, refreshAt = 0, refreshIdx = 0, wallT = 0;
 
 function panelXY(k) { return [CX0 + (k % 3) * (PX + PGX), GY + Math.floor(k / 3) * PITCH]; }
 
-// Window of the slide image that the stages show (image covers W x BAND_Y0 of the system)
-function winSource(img) {
-  return [WIN.x / W * img.width, WIN.y / BAND_Y0 * img.height, WIN.size / W * img.width, WIN.size / BAND_Y0 * img.height];
-}
-
 // ---------------------------------------------------------------------------
 // One stage, drawn once into a small canvas
 // ---------------------------------------------------------------------------
@@ -38,14 +33,6 @@ function renderPanel(k) {
   const g = c.getContext('2d');
   g.fillStyle = '#f7f1e4';
   g.fillRect(0, 0, PX, PX);
-
-  // the living image fades out as the machine reads further
-  const photo = st.data ? 0 : Math.max(0, 0.55 * (1 - st.a / 0.7));
-  if (photo > 0 && slide.img) {
-    g.globalAlpha = photo;
-    g.drawImage(slide.img, ...winSource(slide.img), 0, 0, PX, PX);
-    g.globalAlpha = 1;
-  }
 
   const s = PX / WIN.size;
   g.strokeStyle = GRID_INK;                    // faint reference grid, as on the poster
@@ -95,18 +82,37 @@ function regrow(k, now) {
   p.t0 = now;
 }
 
-// The specimen: the real slide, with everything outside the reading window dimmed
+// The specimen: the whole slide drawn in line at stage 1 (lattice cells and nuclei),
+// with the reading window marked. Drawn once per slide. (Dec 10: line only, no photo.)
 function renderHero() {
   const c = document.createElement('canvas');
   c.width = HERO.w; c.height = HERO.h;
-  const g = c.getContext('2d'), img = slide.img;
+  const g = c.getContext('2d');
   const span = W * HERO.h / HERO.w;            // system px shown vertically
   const y0 = Math.min(Math.max(0, WIN.y + WIN.size / 2 - span / 2), BAND_Y0 - span);
-  g.drawImage(img, 0, y0 / BAND_Y0 * img.height, img.width, span / BAND_Y0 * img.height, 0, 0, HERO.w, HERO.h);
-  const s = HERO.w / W, wx = WIN.x * s, wy = (WIN.y - y0) * s, ws = WIN.size * s;
-  g.fillStyle = 'rgba(239, 230, 210, 0.55)';
-  g.beginPath(); g.rect(0, 0, HERO.w, HERO.h); g.rect(wx, wy, ws, ws); g.fill('evenodd');
-  g.strokeStyle = TYPE_INK; g.lineWidth = 3;
+  const s = HERO.w / W;
+  g.fillStyle = '#f7f1e4';
+  g.fillRect(0, 0, HERO.w, HERO.h);
+
+  const keep = LATTICE_REGION;
+  LATTICE_REGION = { x: 0, y: y0 - 20, w: W, h: span + 40 };
+  A_FIXED = 0;
+  const paths = build();
+  A_FIXED = null;
+  LATTICE_REGION = keep;
+  g.strokeStyle = STAGES[0].ink;
+  g.lineWidth = 1.5;
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath();
+  for (const p of paths) {
+    if (p.kind === 'thread') continue;
+    g.moveTo(p.pts[0][0] * s, (p.pts[0][1] - y0) * s);
+    for (let i = 1; i < p.pts.length; i++) g.lineTo(p.pts[i][0] * s, (p.pts[i][1] - y0) * s);
+  }
+  g.stroke();
+
+  const wx = WIN.x * s, wy = (WIN.y - y0) * s, ws = WIN.size * s;
+  g.strokeStyle = TYPE_INK; g.lineWidth = 4;
   g.strokeRect(wx, wy, ws, ws);
   return { c, wx: HERO.x + wx, wy: HERO.y + wy, ws };
 }

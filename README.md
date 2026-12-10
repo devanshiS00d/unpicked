@@ -26,9 +26,9 @@ Open `index.html` in Chrome (double-click it) and make it full screen on the 4K 
 |---|---|
 | `index.html` | **the signage**: the specimen, the nine stages of the machine reading it, the title and tagline |
 | `poster.html` | the A3 sheet: the same nine stages as a plot-ready SVG (button top-left) |
-| `flow.html` | a variation: one continuous image, tissue at the top dissolving into data at the bottom |
+| `flow.html` | a variation: one continuous image, tissue at the top dissolving into data at the bottom (`?photo` shows the slide photo and colour mosaic under it) |
 
-**Signage layout (top to bottom):** the real slide with the reading window marked; a 3 × 3 grid of the nine stages (cells, membranes, first read, unpicking, stitched, snapping, sewn, rewoven, data), each in its own ink from blood red to machine blue; then the bitmap title and tagline. The living image fades out of the panels as the machine reads further.
+**Signage layout (top to bottom):** the slide drawn in line at stage 1 (its real nuclei, lattice cells) with the reading window marked; a 3 × 3 grid of the nine stages (cells, membranes, first read, unpicking, stitched, snapping, sewn, rewoven, data), each in its own ink from blood red to machine blue; then the bitmap title and tagline.
 
 **Motion, built to run for hours:** a reading pulse moves through the stages in order (2.4 s each), with a scan line crossing the window on the slide in step. Every 1.4 s one panel re-grows from the current moment and fades in, so the cells keep breathing. There's a new variant every 6 minutes and a new slide every 3. Each panel is drawn once and reused, so it stays smooth.
 
