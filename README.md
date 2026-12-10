@@ -15,6 +15,7 @@ The poster reads top to bottom like Georg Nees's *Schotter* (1968), but each ste
 | 01 tissue | the real slide, Voronoi cell walls around its detected nuclei, hatched nuclei | 1 oxblood, 2 plum |
 | 02 unpicked | slide breaks into palette squares; walls vanish, dash or droop | 1 oxblood |
 | 03 rewoven | walls snap to a 60 px grid with elbow routing; nuclei become X stitches | 2 plum |
+| threads | ~30 nuclei send a thread down to the band column that reads their part of the slide: a wobbling fibre in the tissue, then a circuit trace on the grid (45° jogs, vias, pads). On screen a pulse travels down each one. | 3 mustard |
 | 04 data | 3 kernels × 10 channels; a stroke marks a channel firing | 3 mustard |
 
 ## Run it

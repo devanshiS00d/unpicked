@@ -331,6 +331,67 @@ function addStitches(paths) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// AI-assisted (Claude, Dec 10 2026): circuit threads, the layers sewn together.
+// A few nuclei each send a thread down to the data band column that reads
+// their part of the slide (the band's 72 columns are the slide's 72 columns).
+//   tissue  : the thread wobbles like a fibre, less as a rises
+//   rewoven : it snaps onto the nearest grid line with a 45 degree jog and a via
+//   data    : one more jog to its column, ending in a pad on the band
+// THREADS keeps each route so the screen can send a pulse along it.
+// ---------------------------------------------------------------------------
+let THREADS = [];
+const VIA_R = 5;
+function circle(x, y, r, n = 10) {
+  const pts = [];
+  for (let k = 0; k <= n; k++) pts.push([x + r * Math.cos(k / n * 6.283), y + r * Math.sin(k / n * 6.283)]);
+  return pts;
+}
+function addThreads(sites, paths) {
+  THREADS = [];
+  const bx0 = FRAME.x0 + 40, cw = (FRAME.x1 - 40 - bx0) / FC;
+  const picked = sites.map((p, i) => [p, i]).filter(([[x, y], i]) => x > bx0 + 20 && x < FRAME.x1 - 60 && y > FRAME.y0 && y < BAND_Y0 - 300 && hash(i * 2.9 + 11 + variant) < 0.08).slice(0, 30);
+  picked.forEach(([[x, y], i], n) => {
+    const h = hash(i * 4.1 + 2);
+    const route = [];
+    // 1. fibre: wobble down until the tissue is half rewoven
+    let yy = y;
+    while (yy < BAND_Y0 - 300 && abstraction(x, yy) < 0.5) {
+      const a = abstraction(x, yy);
+      route.push([x + 16 * (1 - a) * Math.sin(yy * 0.025 + h * 6.28), yy]);
+      yy += 12;
+    }
+    route.push([x, yy]);
+    // 2. trace: jog onto the nearest grid line and run down it
+    const gx = Math.round(x / GRID) * GRID;
+    const yJog = yy + Math.abs(gx - x);
+    route.push([gx, yJog]);
+    // 3. into its column on the band, with lanes staggered so traces don't merge
+    const col = Math.min(FC - 1, Math.max(0, Math.floor((x - bx0) / cw)));
+    const tx = bx0 + cw * (col + 0.5);
+    const yB = BAND_Y0 - 60 - (n % 5) * 14;
+    route.push([gx, Math.max(yJog, yB - Math.abs(tx - gx))], [tx, Math.max(yJog, yB - Math.abs(tx - gx)) + Math.abs(tx - gx)], [tx, BAND_Y0 - 6]);
+    paths.push({ layer: 3, pts: route });
+    paths.push({ layer: 3, pts: circle(gx, yJog, VIA_R) });                       // via where it is rewoven
+    paths.push({ layer: 3, pts: [[tx - 6, BAND_Y0 - 12], [tx + 6, BAND_Y0 - 12], [tx + 6, BAND_Y0], [tx - 6, BAND_Y0], [tx - 6, BAND_Y0 - 12]] });  // pad
+    THREADS.push({ route, phase: h });
+  });
+}
+// Screen only: a pulse travelling down each thread, tissue to data
+function drawPulses() {
+  ctx.fillStyle = LAYERS[3];
+  for (const { route, phase } of THREADS) {
+    const lens = [0];
+    for (let k = 1; k < route.length; k++) lens.push(lens[k - 1] + Math.hypot(route[k][0] - route[k - 1][0], route[k][1] - route[k - 1][1]));
+    const total = lens.at(-1), d = ((T * 0.08 + phase) % 1) * total;
+    let k = 1;
+    while (k < lens.length - 1 && lens[k] < d) k++;
+    const t = (d - lens[k - 1]) / (lens[k] - lens[k - 1] || 1);
+    const x = route[k - 1][0] + (route[k][0] - route[k - 1][0]) * t, y = route[k - 1][1] + (route[k][1] - route[k - 1][1]) * t;
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, 6.283); ctx.fill();
+  }
+}
+
 //  Dec 2 2026
 // Data band: the machine's view. Each row is one channel, and a horizontal
 // stroke means that channel fired across that span. No tissue left.
@@ -410,6 +471,7 @@ function build() {
   addMembranes(vor, sites, paths);
   addStitches(paths);
   addNuclei(sites, paths);
+  addThreads(sites, paths);
   addBand(paths);
   return paths;
 }
@@ -609,7 +671,7 @@ function drawType(nNuclei) {
   small('living tissue, consumed by a neural network and rewoven as data', FRAME.x0, 3405, 'left', 32, ink);
   drawTitle();
   const scanRow = String(Math.floor(T * 2) % FR).padStart(3, '0');
-  small(`${nNuclei} nuclei  /  kernels edge-v, edge-h, blob`, FRAME.x1, 3480, 'right');
+  small(`${nNuclei} nuclei  /  ${THREADS.length} threads  /  kernels edge-v, edge-h, blob`, FRAME.x1, 3480, 'right');
   small(`scan ${scanRow} of ${FR}  /  t+${clock(T)}  /  v${variant}`, FRAME.x1, 3518, 'right');
   small('generative system, html canvas, 2026', FRAME.x1, 3700, 'right');
 }
@@ -634,6 +696,7 @@ function draw(paths, forExport = false) {
   ctx.beginPath(); ctx.rect(FRAME.x0, FRAME.y0, FRAME.x1 - FRAME.x0, FRAME.y1 - FRAME.y0); ctx.clip();
   drawImages();
   drawLines(paths);
+  drawPulses();
   ctx.restore();
   drawType(slide.base.length);
   if (SLIDES.length > 1) {                     // fade through paper between slides
