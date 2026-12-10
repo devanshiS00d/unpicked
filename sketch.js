@@ -115,12 +115,14 @@ function prepareImage(s) {
   mc.drawImage(s.img, 0, 0, cols, rows);
   const px = mc.getImageData(0, 0, cols, rows);
   const pal = PALETTE.map(h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)));
+  s.mosaicIdx = new Uint8Array(cols * rows);   // palette index per grid cell, for the stitches
   for (let k = 0; k < px.data.length; k += 4) {
     let best = pal[0], bd = Infinity;
     for (const c of pal) {
       const d = (c[0] - px.data[k]) ** 2 + (c[1] - px.data[k + 1]) ** 2 + (c[2] - px.data[k + 2]) ** 2;
       if (d < bd) { bd = d; best = c; }
     }
+    s.mosaicIdx[k / 4] = pal.indexOf(best);
     px.data[k] = best[0]; px.data[k + 1] = best[1]; px.data[k + 2] = best[2];
   }
   mc.putImageData(px, 0, 0);
@@ -238,18 +240,95 @@ function addNuclei(sites, paths) {
       paths.push({ layer: 2, pts: [[px - s, py - s], [px + s, py + s]] });
       paths.push({ layer: 2, pts: [[px - s, py + s], [px + s, py - s]] });
     } else {
-      const r = (7 + 6 * hash(i * 5.3)) * (1 - 0.5 * a);
-      const ring = [];
-      for (let k = 0; k <= 14; k++) ring.push([x + r * Math.cos(k / 14 * 6.283), y + r * Math.sin(k / 14 * 6.283)]);
-      paths.push({ layer: 2, pts: ring });
-      const c = Math.SQRT1_2;                  // hatching at 45 degrees
-      for (let k = -2; k <= 2; k++) {
-        const d = k * r / 2.6, half = Math.sqrt(Math.max(0, r * r - d * d)) * 0.85;
-        const ox = x - c * d, oy = y + c * d;  // offset along the normal
-        paths.push({ layer: 2, pts: [[ox - c * half, oy - c * half], [ox + c * half, oy + c * half]] });
+      // Dec 10: concentric rings and a centre dot, after the "fig. 01" reference
+      const r = (14 + 10 * hash(i * 5.3)) * (1 - 0.5 * a);
+      for (const f of [1, 0.72, 0.46, 0.12]) {  // 0.12 = the dot
+        const ring = [], n = f < 0.2 ? 8 : 28;
+        for (let k = 0; k <= n; k++) ring.push([x + r * f * Math.cos(k / n * 6.283), y + r * f * Math.sin(k / n * 6.283)]);
+        paths.push({ layer: 2, pts: ring });
       }
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// AI-assisted (Claude, Dec 10 2026): membranes. Each organic cell is drawn as a
+// bundle of nested, rounded outlines (the polygon shrunk toward its nucleus,
+// then corner-cut with Chaikin smoothing). The rings bunch up near the wall,
+// so neighbouring cells overlap into a dense woven band, a moire like
+// stitched membrane. As a rises the bundle thins out to a single wall.
+// ---------------------------------------------------------------------------
+function chaikin(pts, times) {                 // round the corners of a closed polygon
+  for (let t = 0; t < times; t++) {
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+      out.push([x0 * 0.75 + x1 * 0.25, y0 * 0.75 + y1 * 0.25], [x0 * 0.25 + x1 * 0.75, y0 * 0.25 + y1 * 0.75]);
+    }
+    out.push(out[0]);
+    pts = out;
+  }
+  return pts;
+}
+const RINGS = [0.99, 0.965, 0.935, 0.9, 0.86, 0.81, 0.75, 0.68];
+function addMembranes(vor, sites, paths) {
+  for (let i = 0; i < sites.length; i++) {
+    const [sx, sy] = sites[i];
+    if (sy > BAND_Y0 - 80) continue;
+    const a = abstraction(sx, sy);
+    if (a > 0.45) continue;                    // past here, walls take over (see build)
+    const cell = vor.cellPolygon(i);
+    if (!cell) continue;
+    const n = Math.max(1, Math.round(RINGS.length * (1 - a / 0.45)));
+    for (let k = 0; k < n; k++) {
+      const f = RINGS[k];
+      const shrunk = cell.map(([x, y]) => [sx + (x - sx) * f, sy + (y - sy) * f]);
+      paths.push({ layer: 1, pts: chaikin(shrunk, 2) });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI-assisted (Claude, Dec 10 2026): stitches. The colour mosaic as plottable
+// line textures (the plot can't use the raster). Each grid cell that switches
+// on gets a texture by its palette colour, after Zolfaqari's stitched grids:
+//   plums / olive        -> pen 2, cross-stitch (3 x 3 small Xs)
+//   reds / browns        -> pen 1, diagonal hatching
+//   mustard / tan / lime -> pen 3, horizontal stripes
+// Same on/off rule as the screen mosaic, so the two line up.
+// ---------------------------------------------------------------------------
+const STITCH_OF = [null, 3, 3, 3, 2, 2, 2, 1, 1];  // by PALETTE index (0 = cream: left empty)
+function mosaicOn(cx, cy) {
+  const Y = (cy + 0.5) * GRID;
+  if (Y > BAND_Y0 - GRID) return false;
+  const a = abstraction((cx + 0.5) * GRID, Y);
+  return hash(cx * 7.3 + cy * 13.1 + variant) < 4 * a * (1 - a) * 0.9;
+}
+function addStitches(paths) {
+  if (!slide.mosaicIdx) return;
+  const cols = W / GRID, rows = Math.ceil(BAND_Y0 / GRID), pad = 4, sz = GRID - pad * 2;
+  for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
+    if (!mosaicOn(cx, cy)) continue;
+    const layer = STITCH_OF[slide.mosaicIdx[cy * cols + cx]];
+    if (!layer) continue;
+    const x0 = cx * GRID + pad, y0 = cy * GRID + pad;
+    paths.push({ layer, pts: [[x0, y0], [x0 + sz, y0], [x0 + sz, y0 + sz], [x0, y0 + sz], [x0, y0]] });
+    if (layer === 2) {
+      const c = sz / 3, s = c * 0.32;
+      for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) {
+        const mx = x0 + c * (j + 0.5), my = y0 + c * (k + 0.5);
+        paths.push({ layer, pts: [[mx - s, my - s], [mx + s, my + s]] });
+        paths.push({ layer, pts: [[mx - s, my + s], [mx + s, my - s]] });
+      }
+    } else if (layer === 1) {
+      for (let d = 5; d < sz * 2; d += 5) {    // 45 degree lines across the square
+        const ax = Math.max(0, d - sz), bx = Math.min(d, sz);
+        paths.push({ layer, pts: [[x0 + ax, y0 + d - ax], [x0 + bx, y0 + d - bx]] });
+      }
+    } else {
+      for (let d = 4; d < sz; d += 4) paths.push({ layer, pts: [[x0, y0 + d], [x0 + sz, y0 + d]] });
+    }
+  }
 }
 
 //  Dec 2 2026
@@ -318,6 +397,7 @@ function build() {
       if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 2) continue;     // wall collapsed to a point
       if (Math.max(p[1], q[1]) > BAND_Y0 - 40) continue;          // leave room for the data band
       const a = abstraction((p[0] + q[0]) / 2, (p[1] + q[1]) / 2);
+      if (a < 0.35) continue;                  // organic walls are drawn as membranes instead (Dec 10)
       const layer = a < 0.5 ? 1 : 2;
       if (fray(p, q, a, layer, paths, h, id)) continue;
       // Elbow: at a=0 the middle point sits on the straight line, at a=1 on the corner
@@ -327,6 +407,8 @@ function build() {
       paths.push({ layer, pts: [p, mid, q] });
     }
   }
+  addMembranes(vor, sites, paths);
+  addStitches(paths);
   addNuclei(sites, paths);
   addBand(paths);
   return paths;
