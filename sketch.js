@@ -63,7 +63,10 @@ function frontY(t) {
 
 // Abstraction a(x,y): 0 = organic tissue, 1 = digital grid. The noise shifts
 // where the change happens, which makes the frayed boundary.
+// AI-assisted (Claude, Dec 10 2026): poster.html freezes the whole field at one stage
+let A_FIXED = null;
 function abstraction(x, y) {
+  if (A_FIXED !== null) return A_FIXED;
   const drift = T * 0.05 + variant * 31.7;
   const fray = (noise1(x * 0.004 + drift) - 0.5) * 500 + (noise1(x * 0.02 - drift * 2) - 0.5) * 120;
   const c = frontY(T) + fray;
@@ -302,8 +305,11 @@ function mosaicOn(cx, cy) {
   const Y = (cy + 0.5) * GRID;
   if (Y > BAND_Y0 - GRID) return false;
   const a = abstraction((cx + 0.5) * GRID, Y);
-  return hash(cx * 7.3 + cy * 13.1 + variant) < 4 * a * (1 - a) * 0.9;
+  const bump = 4 * a * (1 - a);
+  return hash(cx * 7.3 + cy * 13.1 + variant) < (STITCH_CURVE ? STITCH_CURVE(a) : bump * 0.9);
 }
+// poster.js swaps in its own curve so stitching builds up and falls away across the nine stages
+let STITCH_CURVE = null;
 function addStitches(paths) {
   if (!slide.mosaicIdx) return;
   const cols = W / GRID, rows = Math.ceil(BAND_Y0 / GRID), pad = 4, sz = GRID - pad * 2;
@@ -371,7 +377,7 @@ function addThreads(sites, paths) {
     const tx = bx0 + cw * (col + 0.5);
     const yB = BAND_Y0 - 60 - (n % 5) * 14;
     route.push([gx, Math.max(yJog, yB - Math.abs(tx - gx))], [tx, Math.max(yJog, yB - Math.abs(tx - gx)) + Math.abs(tx - gx)], [tx, BAND_Y0 - 6]);
-    paths.push({ layer: 3, pts: route });
+    paths.push({ layer: 3, pts: route, kind: 'thread' });
     paths.push({ layer: 3, pts: circle(gx, yJog, VIA_R) });                       // via where it is rewoven
     paths.push({ layer: 3, pts: [[tx - 6, BAND_Y0 - 12], [tx + 6, BAND_Y0 - 12], [tx + 6, BAND_Y0], [tx - 6, BAND_Y0], [tx - 6, BAND_Y0 - 12]] });  // pad
     THREADS.push({ route, phase: h });
@@ -872,8 +878,10 @@ window.addEventListener('keydown', e => {
   else return;
   e.preventDefault();
 });
-document.getElementById('save').onclick = exportSVG;
-document.getElementById('png').onclick = exportPNG;
-
 setSlide(0);
-loadFonts().then(() => requestAnimationFrame(frame));
+// poster.html sets POSTER_MODE and drives the system itself (no animation, no controls)
+if (!window.POSTER_MODE) {
+  document.getElementById('save').onclick = exportSVG;
+  document.getElementById('png').onclick = exportPNG;
+  loadFonts().then(() => requestAnimationFrame(frame));
+}

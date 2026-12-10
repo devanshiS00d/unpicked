@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Unpicked — A3 poster</title>
+  <style>
+    body { margin: 0; background: #e9e4da; font: 14px "DM Sans", sans-serif; }
+    #sheet { width: calc(100vh * 297 / 420 - 20px); margin: 10px auto; background: #fbf8f1; box-shadow: 0 2px 12px #0002; }
+    #sheet svg { width: 100%; height: auto; display: block; }
+    #bar { position: fixed; top: 10px; left: 10px; }
+    #c { display: none; }
+  </style>
+  <script>window.POSTER_MODE = true;</script>
+  <script src="libs/d3-delaunay.min.js"></script>
+  <script src="libs/opentype.min.js"></script>
+  <script src="fonts/dm-sans.js"></script>
+  <script src="fonts/dm-sans-ttf.js"></script>
+  <script src="data/tissue.js" onerror="this.remove()"></script>
+</head>
+<body>
+  <div id="bar"><button id="dl">download A3 svg</button></div>
+  <div id="sheet"></div>
+  <!-- sketch.js expects a canvas; the poster doesn't draw on it -->
+  <canvas id="c" width="2160" height="3840"></canvas>
+  <script src="sketch.js"></script>
+  <script src="poster.js"></script>
+</body>
+</html>
