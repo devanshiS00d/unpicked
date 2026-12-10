@@ -864,8 +864,9 @@ function showUI() {
   clearTimeout(uiTimer);
   uiTimer = setTimeout(() => document.body.classList.remove('ui'), 3000);
 }
-window.addEventListener('mousemove', showUI);
+window.addEventListener('mousemove', () => { if (!window.POSTER_MODE) showUI(); });
 window.addEventListener('keydown', e => {
+  if (window.POSTER_MODE) return;              // poster.html / index.html handle their own keys
   showUI();
   const k = e.key.toLowerCase();
   if (k === 's') exportSVG();
@@ -879,7 +880,7 @@ window.addEventListener('keydown', e => {
   e.preventDefault();
 });
 setSlide(0);
-// poster.html sets POSTER_MODE and drives the system itself (no animation, no controls)
+// poster.html and index.html set POSTER_MODE and drive the system themselves
 if (!window.POSTER_MODE) {
   document.getElementById('save').onclick = exportSVG;
   document.getElementById('png').onclick = exportPNG;

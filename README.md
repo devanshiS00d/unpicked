@@ -20,20 +20,19 @@ The poster reads top to bottom like Georg Nees's *Schotter* (1968), but each ste
 
 ## Run it
 
-Open `index.html` in Chrome (double-click it), make it full screen on the 4K display, and turn on hardware acceleration. Moving the mouse shows the controls, which hide again after 3 seconds.
+Open `index.html` in Chrome (double-click it) and make it full screen on the 4K display. No server or build step.
 
-| Key | Action |
+| File | What it is |
 |---|---|
-| S | export the current moment as an A3 SVG |
-| P | save the current frame as a PNG |
-| Space | pause / play |
-| R | new variant |
-| N | next slide |
-| ↑ / ↓ | move the A3 window (dashed box) |
+| `index.html` | **the signage**: the specimen, the nine stages of the machine reading it, the title and tagline |
+| `poster.html` | the A3 sheet: the same nine stages as a plot-ready SVG (button top-left) |
+| `flow.html` | a variation: one continuous image, tissue at the top dissolving into data at the bottom |
 
-URL options for curating: `index.html?t=120&variant=3&paused`.
+**Signage layout (top to bottom):** the real slide with the reading window marked; a 3 × 3 grid of the nine stages (cells, membranes, first read, unpicking, stitched, snapping, sewn, rewoven, data), each in its own ink from blood red to machine blue; then the bitmap title and tagline. The living image fades out of the panels as the machine reads further.
 
-**Motion:** the front between tissue and grid drifts on two slow sine waves (97 s and 41 s), and the fray noise scrolls sideways. The piece never exactly repeats but always stays in the same range, so it's safe to run for hours. With several slides, each one shows for 3 minutes and then fades through the paper colour to the next.
+**Motion, built to run for hours:** a reading pulse moves through the stages in order (2.4 s each), with a scan line crossing the window on the slide in step. Every 1.4 s one panel re-grows from the current moment and fades in, so the cells keep breathing. There's a new variant every 6 minutes and a new slide every 3. Each panel is drawn once and reused, so it stays smooth.
+
+Move the mouse to see the keys: **S** A3 poster SVG of the current state, **P** PNG frame, **Space** pause, **R** new variant, **N** next slide.
 
 ## Adding tissue slides
 
@@ -68,7 +67,10 @@ All text is lowercase DM Sans, to match the mood board. The title `unpicked` is 
 
 ## Files
 
-- `index.html`, `style.css`, `sketch.js`: the piece (screen and SVG export)
+- `index.html`, `screen.js`: the signage
+- `stages.js`: the nine stages, shared by screen and poster
+- `sketch.js`: the generative system (cells, fray, membranes, stitches, threads, kernels); `flow.html` runs it as one continuous image
+- `style.css`
 - `nuclei.py`: slide prep (nuclei detection and image packing)
 - `data/tissue.js`: generated slide data
 - `poster.html`, `poster.js`: the nine-stage A3 poster
